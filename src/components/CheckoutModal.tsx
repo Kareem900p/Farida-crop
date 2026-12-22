@@ -14,6 +14,7 @@ import {
   type ValidationErrors,
 } from '../lib/storeLogic';
 import { PromoCodeBox } from './PromoCodeBox';
+import { SmoothImage } from './SmoothImage';
 
 const DRAFT_STORAGE_KEY = 'farida_checkout_draft_v1';
 
@@ -614,11 +615,11 @@ export function CheckoutModal({
                           key={`${item.colorId}-${item.size}`}
                           className="flex items-center gap-3 text-xs"
                         >
-                          <img
+                          <SmoothImage
                             src={color.images[0].src}
                             alt={lang === 'ar' ? color.nameAr : color.nameEn}
-                            referrerPolicy="no-referrer"
-                            className="w-11 aspect-[3/4] object-cover object-top rounded-[8px] bg-canvas border border-line shrink-0"
+                            wrapperClassName="relative w-11 aspect-[3/4] rounded-[8px] overflow-hidden studio-backdrop border border-line shrink-0"
+                            className="w-full h-full object-contain object-center"
                           />
                           <div className="flex-1 min-w-0">
                             <p className="font-bold text-ink truncate">

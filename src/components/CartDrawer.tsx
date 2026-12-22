@@ -13,6 +13,7 @@ import {
   type StockMatrix,
 } from '../lib/storeLogic';
 import { PromoCodeBox } from './PromoCodeBox';
+import { SmoothImage } from './SmoothImage';
 
 interface CartDrawerProps {
   open: boolean;
@@ -157,11 +158,11 @@ export function CartDrawer({
                   className="py-[13px] flex gap-[13px] items-start"
                   data-testid={`cart-line-${item.colorId}-${item.size}`}
                 >
-                  <img
+                  <SmoothImage
                     src={color.images[0].src}
                     alt={lang === 'ar' ? color.nameAr : color.nameEn}
-                    referrerPolicy="no-referrer"
-                    className="w-20 aspect-[3/4] object-cover object-top rounded-[13px] bg-surface border border-line shrink-0"
+                    wrapperClassName="relative w-20 aspect-[3/4] rounded-[13px] overflow-hidden studio-backdrop border border-line shrink-0"
+                    className="w-full h-full object-contain object-center p-0.5"
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">

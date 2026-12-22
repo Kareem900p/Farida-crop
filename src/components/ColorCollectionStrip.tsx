@@ -9,6 +9,7 @@ import {
   type SizeId,
   type StockMatrix,
 } from '../lib/storeLogic';
+import { SmoothImage } from './SmoothImage';
 
 interface ColorCollectionStripProps {
   lang: Language;
@@ -58,25 +59,26 @@ export function ColorCollectionStrip({
                 isCurrent ? 'border-accent ring-2 ring-accent-ring' : 'border-line'
               }`}
             >
-              {/* Image Area with Secondary Hover Reveal */}
+              {/* Image Area with Secondary Editorial Angle Hover Reveal on Theme Studio Pedestal */}
               <div
                 onClick={() => onSelectColor(color.id)}
-                className="relative aspect-[3/4] bg-surface overflow-hidden cursor-pointer"
+                className="relative aspect-[3/4] studio-backdrop overflow-hidden cursor-pointer"
               >
-                <img
+                <SmoothImage
                   src={primaryImg.src}
                   alt={lang === 'ar' ? primaryImg.altAr : primaryImg.altEn}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-top transition-opacity duration-500 group-hover:opacity-0"
+                  wrapperClassName="relative w-full h-full transition-opacity duration-500 group-hover:opacity-0"
+                  className="w-full h-full object-contain object-bottom px-2 pt-3 drop-shadow-[0_12px_20px_rgba(17,17,17,0.09)]"
                 />
-                <img
+                <SmoothImage
                   src={secondaryImg.src}
                   alt={lang === 'ar' ? secondaryImg.altAr : secondaryImg.altEn}
-                  referrerPolicy="no-referrer"
-                  className={`absolute inset-0 w-full h-full opacity-0 transition-all duration-500 group-hover:opacity-100 group-hover:scale-[1.02] ${
+                  noSkeleton
+                  wrapperClassName="absolute inset-0 w-full h-full pointer-events-none opacity-0 transition-all duration-500 group-hover:opacity-100 group-hover:scale-[1.03]"
+                  className={`w-full h-full drop-shadow-[0_14px_24px_rgba(17,17,17,0.1)] ${
                     secondaryImg.kind === 'model'
-                      ? 'object-cover object-top'
-                      : 'object-contain p-[21px] mix-blend-multiply'
+                      ? 'object-contain object-bottom px-2 pt-3'
+                      : 'object-contain p-[21px]'
                   }`}
                 />
 

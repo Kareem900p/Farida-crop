@@ -288,6 +288,37 @@
   animation: slide-in-from-left 260ms var(--ease-farida) forwards;
 }
 
+/* Luxury Shimmer Placeholder for Smooth Image Loading */
+@keyframes image-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.animate-image-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--theme-surface) 22%,
+    var(--theme-canvas) 45%,
+    var(--theme-surface) 68%
+  );
+  background-size: 220% 100%;
+  animation: image-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Soft theme-reactive studio pedestal for background-isolated cutouts */
+.studio-backdrop {
+  background: radial-gradient(
+    ellipse at 50% 38%,
+    var(--theme-canvas) 0%,
+    var(--theme-surface) 72%,
+    var(--theme-surface-alt) 100%
+  );
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -304,7 +335,8 @@
   .animate-drawer-ltr,
   .animate-menu-rtl,
   .animate-menu-ltr,
-  .animate-fade-in {
+  .animate-fade-in,
+  .animate-image-shimmer {
     animation: none !important;
   }
   html.theme-transitioning,

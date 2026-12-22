@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
 import type { Language, ProductColorOption } from '../lib/storeLogic';
+import { SmoothImage } from './SmoothImage';
 
 interface ProductGalleryProps {
   color: ProductColorOption;
@@ -53,16 +54,16 @@ export function ProductGallery({ color, lang }: ProductGalleryProps) {
 
   return (
     <div className="md:sticky md:top-[76px] flex flex-col gap-[8px] sm:gap-[13px]">
-      {/* Main Portrait Viewport — full outfit containment across Phone, Tablet & Desktop */}
-      <div className="relative group w-full h-[330px] sm:h-[390px] md:h-[430px] lg:h-[510px] xl:h-[560px] bg-white rounded-[21px] overflow-hidden border border-line">
-        <img
+      {/* Main Portrait Viewport — transparent cutout floating on theme studio pedestal */}
+      <div className="relative group w-full h-[330px] sm:h-[390px] md:h-[430px] lg:h-[510px] xl:h-[560px] studio-backdrop rounded-[21px] overflow-hidden border border-line">
+        <SmoothImage
           key={current.src}
           src={current.src}
           alt={lang === 'ar' ? current.altAr : current.altEn}
-          referrerPolicy="no-referrer"
+          priority={safeIndex === 0}
           onClick={() => setZoomOpen(true)}
-          className={`w-full h-full cursor-zoom-in transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02] animate-fade-in object-contain object-center ${
-            current.kind === 'model' ? 'p-1 sm:p-2' : 'p-4 sm:p-6'
+          className={`w-full h-full cursor-zoom-in transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] object-contain object-center drop-shadow-[0_14px_24px_rgba(17,17,17,0.09)] ${
+            current.kind === 'model' ? 'pt-2 sm:pt-3 px-2' : 'p-5 sm:p-8'
           }`}
         />
 
@@ -116,10 +117,14 @@ export function ProductGallery({ color, lang }: ProductGalleryProps) {
         </div>
       </div>
 
-      {/* Compact Thumbnail Strip keeping mobile/desktop price & CTAs above the fold */}
+      {/* Compact Single-Row Thumbnail Strip keeping mobile/desktop price & CTAs above the fold */}
       <div
-        className={`grid gap-[8px] sm:gap-[13px] ${
-          images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'
+        className={`grid gap-[6px] sm:gap-[10px] ${
+          images.length >= 5
+            ? 'grid-cols-5'
+            : images.length === 4
+            ? 'grid-cols-4'
+            : 'grid-cols-3'
         }`}
       >
         {images.map((img, idx) => {
@@ -135,17 +140,16 @@ export function ProductGallery({ color, lang }: ProductGalleryProps) {
                   : `View photo ${idx + 1} of ${images.length}`
               }
               aria-pressed={isSelected}
-              className={`relative h-[62px] sm:h-[76px] md:h-[82px] lg:h-[96px] rounded-[13px] overflow-hidden bg-white border-2 transition-all duration-200 cursor-pointer ${
+              className={`relative h-[60px] sm:h-[74px] md:h-[80px] lg:h-[90px] rounded-[11px] sm:rounded-[13px] overflow-hidden studio-backdrop border-2 transition-all duration-200 cursor-pointer ${
                 isSelected
                   ? 'border-accent shadow-xs'
                   : 'border-line hover:border-accent-muted opacity-90 hover:opacity-100'
               }`}
             >
-              <img
+              <SmoothImage
                 src={img.src}
                 alt={lang === 'ar' ? img.altAr : img.altEn}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain object-center p-1"
+                className="w-full h-full object-contain object-center p-1 drop-shadow-[0_4px_8px_rgba(17,17,17,0.08)]"
               />
             </button>
           );
@@ -205,12 +209,14 @@ export function ProductGallery({ color, lang }: ProductGalleryProps) {
             </>
           )}
 
-          <img
+          <SmoothImage
+            key={current.src}
             src={current.src}
             alt={lang === 'ar' ? current.altAr : current.altEn}
-            referrerPolicy="no-referrer"
+            priority
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[88vh] max-w-[90vw] object-contain rounded-xl bg-white p-2 sm:p-4 animate-modal-pop"
+            wrapperClassName="relative flex items-center justify-center max-h-[88vh] max-w-[90vw] rounded-xl overflow-hidden studio-backdrop shadow-2xl"
+            className="max-h-[88vh] max-w-[90vw] object-contain rounded-xl p-3 sm:p-6 animate-modal-pop drop-shadow-[0_18px_32px_rgba(17,17,17,0.12)]"
           />
 
           <div

@@ -1,4 +1,5 @@
 import { getColorOption, PRODUCT_COLORS, type ColorId, type Language } from '../lib/storeLogic';
+import { SmoothImage } from './SmoothImage';
 
 interface EditorialCraftSectionProps {
   lang: Language;
@@ -14,6 +15,8 @@ export function EditorialCraftSection({
   const burgundy = getColorOption('burgundy');
   const grey = getColorOption('grey');
   const black = getColorOption('black');
+  const burgundyFlatLay = burgundy.images.find((img) => img.kind === 'flatlay-set') ?? burgundy.images[0];
+  const blackFlatLay = black.images.find((img) => img.kind === 'flatlay-set') ?? black.images[0];
 
   const hoodieFlatlays = PRODUCT_COLORS.map((color) => {
     const hoodieImg = color.images.find((img) => img.kind === 'flatlay-hoodie') ?? color.images[0];
@@ -56,19 +59,18 @@ export function EditorialCraftSection({
                   className="group flex flex-col items-center gap-[8px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-[13px] p-[5px]"
                 >
                   <div
-                    className={`w-full aspect-[3/4] flex items-center justify-center rounded-[13px] bg-white p-[8px] border transition-all duration-200 overflow-hidden ${
+                    className={`w-full aspect-[3/4] flex items-center justify-center rounded-[13px] studio-backdrop p-[8px] border transition-all duration-200 overflow-hidden ${
                       isActive ? 'border-accent ring-2 ring-accent-ring' : 'border-line'
                     }`}
                   >
-                    <img
+                    <SmoothImage
                       src={item.src}
                       alt={
                         lang === 'ar'
                           ? `Cropped Zip Hoodie — ${item.labelAr}`
                           : `${item.labelEn} cropped zip hoodie`
                       }
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(17,17,17,0.1)] transition-[opacity,transform] duration-500 group-hover:scale-105"
                     />
                   </div>
                   <span
@@ -107,16 +109,15 @@ export function EditorialCraftSection({
 
         {/* Card 2: Verified Drive Studio Photo highlighting Fold-Over Waistband */}
         <div className="lg:col-span-5 flex flex-col bg-surface rounded-[21px] overflow-hidden border border-line">
-          <div className="relative h-[380px] sm:h-[420px] lg:h-[360px] w-full overflow-hidden bg-white p-[21px] flex items-center justify-center">
-            <img
+          <div className="relative h-[380px] sm:h-[420px] lg:h-[360px] w-full overflow-hidden studio-backdrop p-[21px] flex items-center justify-center">
+            <SmoothImage
               src={grey.images[0].src}
               alt={
                 lang === 'ar'
                   ? `Wide Leg بكمر Fold Over — ${grey.nameAr}`
                   : `${grey.nameEn} fold-over waist and wide-leg pants`
               }
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain object-center transition-transform duration-700 hover:scale-[1.03]"
+              className="w-full h-full object-contain object-center drop-shadow-[0_14px_24px_rgba(17,17,17,0.1)] transition-[opacity,transform] duration-700 hover:scale-[1.03]"
             />
           </div>
           <div className="p-[21px] lg:p-[34px] flex-1 flex flex-col justify-end border-t border-line bg-surface">
@@ -169,20 +170,18 @@ export function EditorialCraftSection({
         </div>
 
         <div className="md:col-span-5 grid grid-cols-2 gap-[13px] p-[13px] sm:p-[21px] bg-white/5 self-stretch items-center">
-          <div className="aspect-[3/4] rounded-[13px] overflow-hidden bg-white p-[8px] flex items-center justify-center">
-            <img
-              src={burgundy.images[1].src}
+          <div className="aspect-[3/4] rounded-[13px] overflow-hidden studio-backdrop p-[8px] flex items-center justify-center">
+            <SmoothImage
+              src={burgundyFlatLay.src}
               alt={lang === 'ar' ? `سوت ${burgundy.nameAr} كامل` : `${burgundy.nameEn} full set`}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(17,17,17,0.12)]"
             />
           </div>
-          <div className="aspect-[3/4] rounded-[13px] overflow-hidden bg-white p-[8px] flex items-center justify-center">
-            <img
-              src={black.images[1].src}
+          <div className="aspect-[3/4] rounded-[13px] overflow-hidden studio-backdrop p-[8px] flex items-center justify-center">
+            <SmoothImage
+              src={blackFlatLay.src}
               alt={lang === 'ar' ? `سوت ${black.nameAr} كامل` : `${black.nameEn} full set`}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(17,17,17,0.12)]"
             />
           </div>
         </div>

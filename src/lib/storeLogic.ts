@@ -163,19 +163,31 @@ export const PRODUCT_COLORS: ProductColorOption[] = [
     hex: '#5E1324',
     images: [
       {
-        src: '/media/IMG_4654.png',
+        src: '/media/IMG_4654.webp',
         altAr: 'سوت Cropped Zip × وايد ليج Fold Over — برجاندي',
         altEn: 'Burgundy cropped zip hoodie and fold-over wide pants set',
         kind: 'model',
       },
       {
-        src: '/media/IMG_4659.png',
+        src: '/assets/aistudio/Woman_wearing_grey_sweatpants_90130abd_2K_c20340ff.webp',
+        altAr: 'سوت برجاندي — لوك ستوديو أمامي كامل',
+        altEn: 'Burgundy two-piece set editorial front look',
+        kind: 'model',
+      },
+      {
+        src: '/assets/aistudio/Woman_wearing_grey_tracksuit_4094e73d_2K_898e4f49.webp',
+        altAr: 'سوت برجاندي — التفاصيل من الخلف وقصّة الكابيشو',
+        altEn: 'Burgundy two-piece set full back view',
+        kind: 'model',
+      },
+      {
+        src: '/media/IMG_4659.webp',
         altAr: 'السوت كامل Flat-Lay — برجاندي',
         altEn: 'Burgundy full two-piece set flat-lay',
         kind: 'flatlay-set',
       },
       {
-        src: '/media/IMG_4596.png',
+        src: '/media/IMG_4596.webp',
         altAr: 'تفاصيل الـ Cropped Zip Hoodie — برجاندي',
         altEn: 'Burgundy cropped zip hoodie close-up',
         kind: 'flatlay-hoodie',
@@ -190,13 +202,31 @@ export const PRODUCT_COLORS: ProductColorOption[] = [
     hex: '#B4B8BF',
     images: [
       {
-        src: '/media/IMG_4655.png',
+        src: '/media/IMG_4655.webp',
         altAr: 'سوت Cropped Zip × وايد ليج Fold Over — Heather Grey',
         altEn: 'Heather grey cropped zip hoodie and fold-over wide pants set',
         kind: 'model',
       },
       {
-        src: '/src/assets/images/grey_hoodie_enhanced_1797945437765.jpg',
+        src: '/media/IMG_4557.webp',
+        altAr: 'سوت Heather Grey — لوك ستوديو أمامي كامل',
+        altEn: 'Heather grey two-piece set editorial front look',
+        kind: 'model',
+      },
+      {
+        src: '/assets/aistudio/Woman_wearing_grey_tracksuit_588fae10_2K_4dc00344.webp',
+        altAr: 'سوت Heather Grey — التفاصيل من الخلف وقصّة الكابيشو',
+        altEn: 'Heather grey two-piece set full back view',
+        kind: 'model',
+      },
+      {
+        src: '/assets/aistudio/Maroon_zip-up_hoodie_and_sweatpants_e5d61024_2K_b0cc1edd.webp',
+        altAr: 'السوت كامل Flat-Lay — Heather Grey',
+        altEn: 'Heather grey full two-piece set flat-lay',
+        kind: 'flatlay-set',
+      },
+      {
+        src: '/src/assets/images/grey_hoodie_enhanced_1797945437765.webp',
         altAr: 'تفاصيل الـ Cropped Zip Hoodie — Heather Grey',
         altEn: 'Heather grey cropped zip hoodie close-up',
         kind: 'flatlay-hoodie',
@@ -211,19 +241,31 @@ export const PRODUCT_COLORS: ProductColorOption[] = [
     hex: '#161618',
     images: [
       {
-        src: '/media/IMG_4653.png',
+        src: '/media/IMG_4653.webp',
         altAr: 'سوت Cropped Zip × وايد ليج Fold Over — Black',
         altEn: 'Black cropped zip hoodie and fold-over wide pants set',
         kind: 'model',
       },
       {
-        src: '/media/IMG_4661.png',
+        src: '/assets/aistudio/Woman_wearing_grey_sweatpants_ca77f71d_2K_e658d118.webp',
+        altAr: 'سوت Black — لوك ستوديو أمامي كامل',
+        altEn: 'Black two-piece set editorial front look',
+        kind: 'model',
+      },
+      {
+        src: '/assets/aistudio/Woman_wearing_grey_tracksuit_9cca2a14_2K_1c098a11.webp',
+        altAr: 'سوت Black — التفاصيل من الخلف وقصّة الكابيشو',
+        altEn: 'Black two-piece set full back view',
+        kind: 'model',
+      },
+      {
+        src: '/media/IMG_4661.webp',
         altAr: 'السوت كامل Flat-Lay — Black',
         altEn: 'Black full two-piece set flat-lay',
         kind: 'flatlay-set',
       },
       {
-        src: '/media/IMG_4595.png',
+        src: '/media/IMG_4595.webp',
         altAr: 'تفاصيل الـ Cropped Zip Hoodie — Black',
         altEn: 'Black cropped zip hoodie close-up',
         kind: 'flatlay-hoodie',

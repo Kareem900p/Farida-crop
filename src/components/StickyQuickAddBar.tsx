@@ -7,6 +7,7 @@ import {
   type Language,
   type SizeId,
 } from '../lib/storeLogic';
+import { SmoothImage } from './SmoothImage';
 
 interface StickyQuickAddBarProps {
   visible: boolean;
@@ -45,11 +46,11 @@ export function StickyQuickAddBar({
       >
         <div className="max-w-[1440px] mx-auto px-[21px] lg:px-[34px] py-[8px] flex items-center justify-between gap-[21px]">
           <div className="flex items-center gap-3 min-w-0">
-            <img
+            <SmoothImage
               src={thumb.src}
               alt={lang === 'ar' ? thumb.altAr : thumb.altEn}
-              className="w-11 h-14 object-contain object-center rounded-[10px] bg-white border border-line shrink-0 p-0.5"
-              referrerPolicy="no-referrer"
+              wrapperClassName="relative w-11 h-14 rounded-[10px] overflow-hidden studio-backdrop border border-line shrink-0 p-0.5"
+              className="w-full h-full object-contain object-center"
             />
             <div className="min-w-0">
               <p className="text-[13px] font-bold text-ink truncate">
