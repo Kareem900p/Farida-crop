@@ -414,10 +414,13 @@ async function validatePromoAuthoritatively(
     }
 
     const data = parsedResp.data as {
+      ok?: boolean;
       valid?: boolean;
       code?: string;
       type?: string;
+      discountType?: string;
       value?: number | string;
+      discountValue?: number | string;
       discountAmount?: number | string;
       freeShipping?: boolean;
       minSubtotal?: number | string;
@@ -426,6 +429,7 @@ async function validatePromoAuthoritatively(
       message?: string;
       messageAr?: string;
       messageEn?: string;
+      error?: string;
     };
 
     if (!data || typeof data.valid !== 'boolean') {
@@ -433,8 +437,10 @@ async function validatePromoAuthoritatively(
         valid: false,
         discountAmount: 0,
         freeShipping: false,
-        messageAr: 'استجابة الشيت لكود الخصم غير مكتملة',
-        messageEn: 'Promo validation response is incomplete',
+        messageAr:
+          'رابط Google Apps Script المنشور حالياً لا يحتوي على تحديث أكواد الخصم (validatePromo) — انشري نسخة جديدة (New version) وتأكدي من تحديث GOOGLE_APPS_SCRIPT_URL',
+        messageEn:
+          'The deployed Google Apps Script URL is outdated and missing validatePromo — publish a New version and verify GOOGLE_APPS_SCRIPT_URL',
       };
     }
 
@@ -443,10 +449,12 @@ async function validatePromoAuthoritatively(
       const rejectAr =
         (typeof data.message === 'string' && data.message.trim()) ||
         (typeof data.messageAr === 'string' && data.messageAr.trim()) ||
+        (typeof data.error === 'string' && data.error.trim()) ||
         'الكود ده مش شغال أو انتهت صلاحيته';
       const rejectEn =
         (typeof data.messageEn === 'string' && data.messageEn.trim()) ||
         (typeof data.message === 'string' && data.message.trim()) ||
+        (typeof data.error === 'string' && data.error.trim()) ||
         'Code is invalid or expired';
       return {
         valid: false,
@@ -458,7 +466,7 @@ async function validatePromoAuthoritatively(
     }
 
     const explicitFreeShip = Boolean(data.freeShipping);
-    const parsedType = parsePromoType(data.type);
+    const parsedType = parsePromoType(data.type ?? data.discountType);
     const rawDiscount = Number(data.discountAmount);
     const hasExplicitDiscount =
       data.discountAmount !== undefined &&
@@ -466,7 +474,7 @@ async function validatePromoAuthoritatively(
       data.discountAmount !== '' &&
       Number.isFinite(rawDiscount) &&
       rawDiscount >= 0;
-    const rawValue = Number(data.value ?? 0);
+    const rawValue = Number(data.value ?? data.discountValue ?? 0);
     const minSubtotal = Number(data.minSubtotal ?? 0);
 
     const promoType: PromoType | null = explicitFreeShip
@@ -609,13 +617,19 @@ async function syncOrderToGoogleAppsScript(
 
     const data = parsedResp.data;
     const sheetStock = parseSheetInventoryPayload(data);
+    const errText =
+      typeof data.message === 'string'
+        ? data.message
+        : typeof data.error === 'string'
+        ? data.error
+        : undefined;
     if (data.ok === false) {
       if (data.errorCode === 'OUT_OF_STOCK') {
         return {
           synced: false,
           status: 'sheet-out-of-stock',
           outOfStock: true,
-          errorMessage: typeof data.message === 'string' ? data.message : undefined,
+          errorMessage: errText,
           sheetStock,
         };
       }
@@ -624,14 +638,23 @@ async function syncOrderToGoogleAppsScript(
           synced: false,
           status: 'sheet-promo-invalid',
           promoInvalid: true,
-          errorMessage: typeof data.message === 'string' ? data.message : undefined,
+          errorMessage: errText,
           sheetStock,
         };
       }
       return {
         synced: false,
         status: typeof data.errorCode === 'string' ? `sheet-${data.errorCode}` : 'sheet-rejected',
-        errorMessage: typeof data.message === 'string' ? data.message : undefined,
+        errorMessage: errText,
+        sheetStock,
+      };
+    }
+
+    if (data.ignored === true) {
+      return {
+        synced: false,
+        status: 'sheet-ignored',
+        errorMessage: typeof data.reason === 'string' ? data.reason : undefined,
         sheetStock,
       };
     }
@@ -666,7 +689,7 @@ async function syncNewsletterToGoogleAppsScript(email: string): Promise<boolean>
     if (!res.ok) return false;
     const parsedResp = await readJsonSafely(res);
     if (!parsedResp.ok) return false;
-    return parsedResp.data.ok !== false;
+    return parsedResp.data.ok !== false && parsedResp.data.ignored !== true;
   } catch {
     return false;
   }
