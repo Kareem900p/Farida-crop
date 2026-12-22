@@ -16,12 +16,12 @@ export function AnnouncementMarquee({ lang }: AnnouncementMarqueeProps) {
   const items =
     lang === 'ar'
       ? [
-          `${unitLabelAr} بدل ${compareLabelAr}`,
-          `شحن ثابت ${shipLabelAr} لكل مصر`,
           'سوت الجامعة الشتوي — لوك Cozy في ثواني',
-          'قطن 100% Anti-Pilling — دفا من غير وبرة',
-          'برجاندي · Heather Grey · Black',
-          'افتحي وعايني الأوردر قبل ما تدفعي Cash',
+          'افتحي وعايني قبل الدفع',
+          'استبدال 14 يوم',
+          'كل محافظات مصر',
+          `${unitLabelAr} بدل ${compareLabelAr} · شحن ثابت ${shipLabelAr}`,
+          'قطن 100% — مش بيوبّر',
         ]
       : [
           `${unitLabelEn} instead of ${compareLabelEn}`,

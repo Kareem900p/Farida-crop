@@ -113,7 +113,9 @@ export function StickyQuickAddBar({
         <div className="flex items-center justify-between gap-[13px]">
           <div className="min-w-0">
             <p className="text-sm font-extrabold text-accent tabular-nums leading-tight">
-              {formatEGP(PRODUCT_META.unitPrice, lang)}
+              {lang === 'ar'
+                ? `${formatEGP(PRODUCT_META.unitPrice, 'ar')} + شحن ${PRODUCT_META.flatShippingFee}`
+                : formatEGP(PRODUCT_META.unitPrice, 'en')}
             </p>
             <p className="text-[11px] text-ink-muted truncate mt-0.5">
               {lang === 'ar' ? color.nameAr : color.nameEn} · {size}

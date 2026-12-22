@@ -12,6 +12,7 @@ interface PromoCodeBoxProps {
   lang: Language;
   subtotal: number;
   itemsCount: number;
+  phone?: string;
   appliedPromo: AppliedPromo | null;
   onApplyPromo: (promo: AppliedPromo | null) => void;
   compact?: boolean;
@@ -22,6 +23,7 @@ export function PromoCodeBox({
   lang,
   subtotal,
   itemsCount,
+  phone = '',
   appliedPromo,
   onApplyPromo,
   compact = false,
@@ -46,30 +48,36 @@ export function PromoCodeBox({
     setErrorMsg(null);
     setLoading(true);
     try {
-      const response = await fetch('/api/promo/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code,
-          subtotal,
-          itemsCount,
-          language: lang,
-        }),
+      const qs = new URLSearchParams({
+        action: 'validatePromo',
+        code,
+        subtotal: String(Math.max(0, Math.round(subtotal))),
+        phone: phone.trim(),
+        itemsCount: String(itemsCount),
+        language: lang,
+      });
+      const response = await fetch(`/api/promo/validate?${qs.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
       });
 
       const data = (await response.json()) as {
         valid?: boolean;
         promo?: AppliedPromo | null;
+        discountAmount?: number;
+        freeShipping?: boolean;
         message?: string;
         messageAr?: string;
         messageEn?: string;
       };
 
-      if (!response.ok || !data.valid || !data.promo) {
+      const resolvedMessage =
+        (lang === 'ar' ? data.messageAr : data.messageEn) || data.message;
+
+      if (!response.ok || !data.valid) {
         onApplyPromo(null);
         setErrorMsg(
-          (lang === 'ar' ? data.messageAr : data.messageEn) ||
-            data.message ||
+          resolvedMessage ||
             (lang === 'ar'
               ? 'الكود ده مش شغال أو انتهت صلاحيته'
               : 'Code is invalid or expired')
@@ -77,8 +85,23 @@ export function PromoCodeBox({
         return;
       }
 
-      setInput(data.promo.code);
-      onApplyPromo(data.promo);
+      const applied: AppliedPromo = data.promo
+        ? {
+            ...data.promo,
+            message: resolvedMessage || data.promo.message,
+          }
+        : {
+            code,
+            type: data.freeShipping ? 'free_shipping' : 'fixed',
+            value: Number(data.discountAmount ?? 0),
+            serverDiscountAmount: Number(data.discountAmount ?? 0),
+            lockedSubtotal: subtotal,
+            message: resolvedMessage,
+            source: 'sheet',
+          };
+
+      setInput(applied.code);
+      onApplyPromo(applied);
       setErrorMsg(null);
     } catch {
       setErrorMsg(
@@ -121,11 +144,16 @@ export function PromoCodeBox({
               <p className="text-xs font-extrabold tracking-wide truncate">
                 <bdi>{appliedPromo.code}</bdi>
               </p>
-              <p className={`text-[11px] mt-0.5 ${belowMin ? 'text-amber-800' : 'text-accent/90'}`}>
+              <p
+                data-testid={`${idPrefix}-success-message`}
+                className={`text-[11px] mt-0.5 ${belowMin ? 'text-amber-800' : 'text-accent/90'}`}
+              >
                 {belowMin
                   ? lang === 'ar'
                     ? `شغال من ${formatEGP(minRequired, 'ar')} وفوق`
                     : `Valid from ${formatEGP(minRequired, 'en')}`
+                  : appliedPromo.message
+                  ? appliedPromo.message
                   : benefit.freeShipping
                   ? lang === 'ar'
                     ? 'شحن مجاني — وفّرتي 80 ج.م'

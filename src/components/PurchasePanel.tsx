@@ -110,18 +110,18 @@ export const PurchasePanel = forwardRef<HTMLDivElement, PurchasePanelProps>(
                 ? `· وفّري ${formatEGP(PRODUCT_META.compareAtPrice - PRODUCT_META.unitPrice, 'ar')}`
                 : `· Save LE ${PRODUCT_META.compareAtPrice - PRODUCT_META.unitPrice}`}
             </span>
-            <span className="text-[12px] font-medium text-ink-muted">
-              {lang === 'ar'
-                ? `· شحن ثابت ${formatEGP(PRODUCT_META.flatShippingFee, 'ar')}`
-                : `· Flat LE ${PRODUCT_META.flatShippingFee} shipping`}
-            </span>
           </div>
+          <p className="mt-[6px] text-[12.5px] font-semibold text-ink/80 tabular-nums">
+            {lang === 'ar'
+              ? `الإجمالي بالشحن ${formatEGP(PRODUCT_META.unitPrice + PRODUCT_META.flatShippingFee, 'ar')} لحد باب البيت`
+              : `Total with flat delivery: LE ${(PRODUCT_META.unitPrice + PRODUCT_META.flatShippingFee).toLocaleString('en-EG')}.00 to your door`}
+          </p>
         </div>
 
         {/* Concise Editorial Pitch */}
-        <p className="text-[14.5px] sm:text-[15px] leading-[1.618] text-ink/85 max-w-[60ch]">
+        <p className="text-[14.5px] sm:text-[15px] leading-[1.68] text-ink/85 max-w-[60ch]">
           {lang === 'ar'
-            ? 'سوت الجامعة الشتوي اللي هينقذك كل يوم. Cropped Zip Hoodie بسوستة كاملة ووايد ليج بكمر Fold Over بيتظبط عليكي — لوك شيك و Cozy في ثواني.'
+            ? 'سوت الجامعة الشتوي اللي هينقذك كل يوم الصبح. Cropped Zip Hoodie بسوستة كاملة، ووايد ليج بكمر Fold Over بيتظبط عليكي. البسيه وانزلي: لوك شيك و Cozy في ثواني.'
             : 'Your go-to winter campus set. Cropped zip hoodie and fold-over wide-leg pants — cozy, sharp, and ready in seconds.'}
         </p>
 
@@ -229,6 +229,11 @@ export const PurchasePanel = forwardRef<HTMLDivElement, PurchasePanelProps>(
               );
             })}
           </div>
+          <p className="mt-[8px] text-[12px] text-ink-muted leading-[1.5]">
+            {lang === 'ar'
+              ? 'وزنك بين مقاسين؟ لو بتحبيه واسع ومريح اختاري الأكبر.'
+              : 'Between two sizes? Size up for a more relaxed fit.'}
+          </p>
         </div>
 
         {/* Live Warehouse Inventory Status */}
@@ -329,9 +334,9 @@ export const PurchasePanel = forwardRef<HTMLDivElement, PurchasePanelProps>(
             )}
           </button>
 
-          {/* Quiet Trust Floor beneath Primary CTA */}
-          <div className="flex items-center justify-center gap-[6px] text-[11.5px] font-medium text-ink-muted pt-[2px]">
-            <ShieldCheck className="w-3.5 h-3.5 text-accent shrink-0" />
+          {/* Trust Floor beneath Primary CTA — larger & higher-contrast for instant reassurance */}
+          <div className="flex items-center justify-center gap-[7px] text-[12.5px] font-bold text-ink/85 pt-[4px]">
+            <ShieldCheck className="w-4 h-4 text-accent shrink-0" />
             <span>
               {lang === 'ar'
                 ? 'افتحي وعايني قبل الدفع · استبدال 14 يوم · كل محافظات مصر'
@@ -347,7 +352,7 @@ export const PurchasePanel = forwardRef<HTMLDivElement, PurchasePanelProps>(
               {lang === 'ar' ? 'الخامة' : 'Fabric'}
             </span>
             <span className="font-bold text-ink mt-0.5 block">
-              {lang === 'ar' ? 'قطن 100% · Anti-Pilling' : '100% cotton · No pilling'}
+              {lang === 'ar' ? 'قطن 100% · مش بيوبّر' : '100% cotton · No pilling'}
             </span>
           </div>
           <div>
@@ -371,7 +376,7 @@ export const PurchasePanel = forwardRef<HTMLDivElement, PurchasePanelProps>(
               {lang === 'ar' ? 'Vibe' : 'Vibe'}
             </span>
             <span className="font-bold text-ink mt-0.5 block">
-              {lang === 'ar' ? 'جامعة · Outings · سَفر' : 'Campus · Outings · Travel'}
+              {lang === 'ar' ? 'جامعة · خروجات · سفر' : 'Campus · Outings · Travel'}
             </span>
           </div>
         </div>
@@ -408,13 +413,16 @@ export const PurchasePanel = forwardRef<HTMLDivElement, PurchasePanelProps>(
                   {lang === 'ar' ? (
                     <ul className="space-y-1.5 list-disc list-inside">
                       <li>
-                        <strong className="text-ink">الخامة:</strong> قطن 100% ناعم ودافي، Anti-Pilling ومش بيكش مع الغسيل.
+                        <strong className="text-ink">الخامة:</strong> قطن 100% ناعم ودافي، مش بيوبّر ومش بيكش مع الغسيل.
                       </li>
                       <li>
                         <strong className="text-ink">الهودي:</strong> Cropped Zip بسوستة كاملة، كابيشو برباط، وجيوب وأساور ريب ماسكة صح.
                       </li>
                       <li>
-                        <strong className="text-ink">السويت بانتس:</strong> Wide Leg مريح بكمر Fold Over تلبسيه High-Waist أو متني، وجيوب جانبية.
+                        <strong className="text-ink">البنطلون:</strong> Wide Leg مريح بكمر Fold Over، تلبسيه High-Waist أو تتنيه، وفيه جيوب جانبية.
+                      </li>
+                      <li>
+                        <strong className="text-ink">محجبة؟</strong> البسي تحته بادي أو توب طويل، وسيبي السوستة مقفولة أو مفتوحة براحتك.
                       </li>
                       <li>
                         <strong className="text-ink">الألوان:</strong>{' '}

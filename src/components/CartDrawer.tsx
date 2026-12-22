@@ -241,6 +241,14 @@ export function CartDrawer({
               lang={lang}
               subtotal={totals.subtotal}
               itemsCount={totals.itemsCount}
+              phone={(() => {
+                try {
+                  const raw = localStorage.getItem('farida_checkout_draft_v1');
+                  return raw ? (JSON.parse(raw) as { phone?: string }).phone ?? '' : '';
+                } catch {
+                  return '';
+                }
+              })()}
               appliedPromo={appliedPromo}
               onApplyPromo={onApplyPromo}
               compact

@@ -304,9 +304,11 @@ function parsePromoType(raw: unknown): PromoType | null {
 async function validatePromoAuthoritatively(
   rawCode: string,
   subtotal: number,
-  itemsCount: number
+  _itemsCount: number,
+  rawPhone = ''
 ): Promise<PromoValidationResult> {
   const code = normalizePromoCode(rawCode);
+  const phone = normalizeEgyptianPhone(rawPhone);
   if (!code) {
     return {
       valid: false,
@@ -323,16 +325,15 @@ async function validatePromoAuthoritatively(
   }
 
   try {
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const targetUrl = new URL(webhookUrl);
+    targetUrl.searchParams.set('action', 'validatePromo');
+    targetUrl.searchParams.set('code', code);
+    targetUrl.searchParams.set('subtotal', String(Math.max(0, Math.round(subtotal))));
+    targetUrl.searchParams.set('phone', phone);
+
+    const response = await fetch(targetUrl.toString(), {
+      method: 'GET',
       redirect: 'follow',
-      body: JSON.stringify({
-        action: 'validatePromo',
-        code,
-        subtotal,
-        itemsCount,
-      }),
       signal: AbortSignal.timeout(8000),
     });
 
@@ -345,9 +346,12 @@ async function validatePromoAuthoritatively(
       code?: string;
       type?: string;
       value?: number | string;
+      discountAmount?: number | string;
+      freeShipping?: boolean;
       minSubtotal?: number | string;
       labelAr?: string;
       labelEn?: string;
+      message?: string;
       messageAr?: string;
       messageEn?: string;
     };
@@ -356,21 +360,51 @@ async function validatePromoAuthoritatively(
       return resolveLocalPromo(code, subtotal);
     }
 
+    // Explicitly respect Sheet rejection (valid: false) and surface its exact message
     if (!data.valid) {
+      const rejectAr =
+        (typeof data.message === 'string' && data.message.trim()) ||
+        (typeof data.messageAr === 'string' && data.messageAr.trim()) ||
+        'الكود ده مش شغال أو انتهت صلاحيته';
+      const rejectEn =
+        (typeof data.messageEn === 'string' && data.messageEn.trim()) ||
+        (typeof data.message === 'string' && data.message.trim()) ||
+        'Code is invalid or expired';
       return {
         valid: false,
         discountAmount: 0,
         freeShipping: false,
-        messageAr: data.messageAr || 'الكود ده مش شغال أو انتهت صلاحيته',
-        messageEn: data.messageEn || 'Code is invalid or expired',
+        messageAr: rejectAr,
+        messageEn: rejectEn,
       };
     }
 
-    const promoType = parsePromoType(data.type);
-    const value = Number(data.value ?? 0);
+    const explicitFreeShip = Boolean(data.freeShipping);
+    const parsedType = parsePromoType(data.type);
+    const rawDiscount = Number(data.discountAmount);
+    const hasExplicitDiscount =
+      data.discountAmount !== undefined &&
+      data.discountAmount !== null &&
+      data.discountAmount !== '' &&
+      Number.isFinite(rawDiscount) &&
+      rawDiscount >= 0;
+    const rawValue = Number(data.value ?? 0);
     const minSubtotal = Number(data.minSubtotal ?? 0);
 
-    if (!promoType || !Number.isFinite(value) || value < 0) {
+    const promoType: PromoType | null = explicitFreeShip
+      ? 'free_shipping'
+      : parsedType ?? (hasExplicitDiscount ? 'fixed' : null);
+
+    const effectiveValue =
+      promoType === 'free_shipping'
+        ? PRODUCT_META.flatShippingFee
+        : Number.isFinite(rawValue) && rawValue > 0
+        ? rawValue
+        : hasExplicitDiscount
+        ? Math.round(rawDiscount)
+        : 0;
+
+    if (!promoType) {
       return {
         valid: false,
         discountAmount: 0,
@@ -380,11 +414,18 @@ async function validatePromoAuthoritatively(
       };
     }
 
+    const serverDiscountAmount = hasExplicitDiscount ? Math.round(rawDiscount) : undefined;
+    const serverMessage =
+      (typeof data.message === 'string' && data.message.trim()) || undefined;
+
     const promo: AppliedPromo = {
       code: normalizePromoCode(data.code || code),
       type: promoType,
-      value,
+      value: effectiveValue,
       minSubtotal: Number.isFinite(minSubtotal) && minSubtotal > 0 ? minSubtotal : 0,
+      serverDiscountAmount,
+      lockedSubtotal: serverDiscountAmount !== undefined ? subtotal : undefined,
+      message: serverMessage,
       labelAr: typeof data.labelAr === 'string' ? data.labelAr : undefined,
       labelEn: typeof data.labelEn === 'string' ? data.labelEn : undefined,
       source: 'sheet',
@@ -395,27 +436,42 @@ async function validatePromoAuthoritatively(
         valid: false,
         discountAmount: 0,
         freeShipping: false,
-        messageAr: `الكود شغال للطلبات من ${Math.round(promo.minSubtotal)} ج.م وفوق`,
-        messageEn: `Valid on orders of LE ${Math.round(promo.minSubtotal)} or more`,
+        messageAr:
+          serverMessage || `الكود شغال للطلبات من ${Math.round(promo.minSubtotal)} ج.م وفوق`,
+        messageEn:
+          (typeof data.messageEn === 'string' && data.messageEn.trim()) ||
+          `Valid on orders of LE ${Math.round(promo.minSubtotal)} or more`,
       };
     }
 
     const benefit = computePromoBenefit(promo, subtotal);
+    const resolvedDiscount =
+      serverDiscountAmount !== undefined ? serverDiscountAmount : benefit.discountAmount;
+    const resolvedFreeShip = explicitFreeShip || benefit.freeShipping;
+    const isValidResult = resolvedFreeShip || resolvedDiscount > 0 || benefit.active;
+
+    const messageAr =
+      serverMessage ||
+      (typeof data.messageAr === 'string' && data.messageAr.trim()) ||
+      (resolvedFreeShip
+        ? `فعّلنا ${promo.code} — شحن مجاني!`
+        : `فعّلنا ${promo.code} — وفّرتي ${resolvedDiscount} ج.م`);
+    const messageEn =
+      (typeof data.messageEn === 'string' && data.messageEn.trim()) ||
+      serverMessage ||
+      (resolvedFreeShip
+        ? `${promo.code} applied — free delivery!`
+        : `${promo.code} applied — saved LE ${resolvedDiscount}`);
+
+    if (!promo.message) promo.message = messageAr;
+
     return {
-      valid: benefit.active,
-      promo,
-      discountAmount: benefit.discountAmount,
-      freeShipping: benefit.freeShipping,
-      messageAr:
-        data.messageAr ||
-        (benefit.freeShipping
-          ? `فعّلنا ${promo.code} — شحن مجاني!`
-          : `فعّلنا ${promo.code} — وفّرتي ${benefit.discountAmount} ج.م`),
-      messageEn:
-        data.messageEn ||
-        (benefit.freeShipping
-          ? `${promo.code} applied — free delivery!`
-          : `${promo.code} applied — saved LE ${benefit.discountAmount}`),
+      valid: isValidResult,
+      promo: isValidResult ? promo : undefined,
+      discountAmount: isValidResult ? resolvedDiscount : 0,
+      freeShipping: isValidResult && resolvedFreeShip,
+      messageAr,
+      messageEn,
     };
   } catch {
     return resolveLocalPromo(code, subtotal);
@@ -576,13 +632,23 @@ export function createStoreApiApp(): express.Express {
     });
   });
 
-  app.post('/api/promo/validate', async (req, res) => {
+  const handlePromoValidation = async (
+    params: {
+      code?: unknown;
+      subtotal?: unknown;
+      phone?: unknown;
+      itemsCount?: unknown;
+      language?: unknown;
+    },
+    res: express.Response
+  ) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      const code = normalizePromoCode(String(req.body?.code ?? ''));
-      const subtotal = Math.max(0, Number(req.body?.subtotal ?? 0));
-      const itemsCount = Math.max(0, Math.floor(Number(req.body?.itemsCount ?? 0)));
-      const lang: Language = req.body?.language === 'en' ? 'en' : 'ar';
+      const code = normalizePromoCode(String(params.code ?? ''));
+      const subtotal = Math.max(0, Number(params.subtotal ?? 0));
+      const phone = String(params.phone ?? '').trim();
+      const itemsCount = Math.max(0, Math.floor(Number(params.itemsCount ?? 0)));
+      const lang: Language = params.language === 'en' ? 'en' : 'ar';
 
       if (!code || code.length > 40) {
         res.status(400).json({
@@ -594,7 +660,7 @@ export function createStoreApiApp(): express.Express {
         return;
       }
 
-      const result = await validatePromoAuthoritatively(code, subtotal, itemsCount);
+      const result = await validatePromoAuthoritatively(code, subtotal, itemsCount, phone);
       res.status(result.valid ? 200 : 404).json({
         valid: result.valid,
         promo: result.promo ?? null,
@@ -613,6 +679,23 @@ export function createStoreApiApp(): express.Express {
         message: 'تعذر التحقق من الكود دلوقتي، جربي تاني',
       });
     }
+  };
+
+  app.get('/api/promo/validate', async (req, res) => {
+    await handlePromoValidation(
+      {
+        code: req.query.code,
+        subtotal: req.query.subtotal,
+        phone: req.query.phone,
+        itemsCount: req.query.itemsCount,
+        language: req.query.language,
+      },
+      res
+    );
+  });
+
+  app.post('/api/promo/validate', async (req, res) => {
+    await handlePromoValidation(req.body ?? {}, res);
   });
 
   app.get('/api/orders/:orderId', (req, res) => {
@@ -640,6 +723,8 @@ export function createStoreApiApp(): express.Express {
         address?: string;
         notes?: string;
         promoCode?: string;
+        discountCode?: string;
+        discountAmount?: number;
         language?: Language;
       };
 
@@ -719,13 +804,15 @@ export function createStoreApiApp(): express.Express {
 
         const totalPieces = items.reduce((sum, i) => sum + i.quantity, 0);
         const rawSubtotal = totalPieces * PRODUCT_META.unitPrice;
-        const requestedPromo = normalizePromoCode(body.promoCode);
+        const requestedPromo = normalizePromoCode(body.discountCode || body.promoCode);
+        const normalizedOrderPhone = normalizeEgyptianPhone(body.phone ?? '');
         let verifiedPromo: AppliedPromo | null = null;
         if (requestedPromo) {
           const check = await validatePromoAuthoritatively(
             requestedPromo,
             rawSubtotal,
-            totalPieces
+            totalPieces,
+            normalizedOrderPhone
           );
           if (check.valid && check.promo) {
             verifiedPromo = check.promo;

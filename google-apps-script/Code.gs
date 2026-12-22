@@ -74,7 +74,7 @@ function readStockMatrixFromSheet(ss) {
   return matrix;
 }
 
-function validatePromoCode(ss, codeInput, subtotal) {
+function validatePromoCode(ss, codeInput, subtotal, phoneInput) {
   var sheet = getOrCreateSheet(ss, PROMO_SHEET, [
     'Code',
     'Type',
@@ -86,10 +86,14 @@ function validatePromoCode(ss, codeInput, subtotal) {
     'UsedCount',
   ]);
   var code = String(codeInput || '').trim().toUpperCase();
-  if (!code) return { valid: false, messageAr: 'اكتبي الـ Promo Code الأول' };
+  if (!code) {
+    return { valid: false, discountAmount: 0, message: 'اكتبي الـ Promo Code الأول', messageAr: 'اكتبي الـ Promo Code الأول' };
+  }
 
   var lastRow = sheet.getLastRow();
-  if (lastRow < 2) return { valid: false, messageAr: 'الكود غير موجود' };
+  if (lastRow < 2) {
+    return { valid: false, discountAmount: 0, message: 'الكود غير موجود', messageAr: 'الكود غير موجود' };
+  }
 
   var rows = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
   for (var i = 0; i < rows.length; i++) {
@@ -104,19 +108,32 @@ function validatePromoCode(ss, codeInput, subtotal) {
     var usageLimit = Number(rows[i][6] || 0);
     var usedCount = Number(rows[i][7] || 0);
 
-    if (!active) return { valid: false, messageAr: 'الكود ده مش مفعل حالياً' };
+    if (!active) {
+      return { valid: false, discountAmount: 0, message: 'الكود ده مش مفعل حالياً', messageAr: 'الكود ده مش مفعل حالياً' };
+    }
     if (expiresAt && !isNaN(expiresAt.getTime()) && expiresAt.getTime() < Date.now()) {
-      return { valid: false, messageAr: 'الكود انتهت صلاحيته' };
+      return { valid: false, discountAmount: 0, message: 'الكود انتهت صلاحيته', messageAr: 'الكود انتهت صلاحيته' };
     }
     if (usageLimit > 0 && usedCount >= usageLimit) {
-      return { valid: false, messageAr: 'الكود وصل للحد الأقصى للاستخدام' };
+      return { valid: false, discountAmount: 0, message: 'الكود وصل للحد الأقصى للاستخدام', messageAr: 'الكود وصل للحد الأقصى للاستخدام' };
     }
     if (minSubtotal > 0 && subtotal > 0 && subtotal < minSubtotal) {
-      return {
-        valid: false,
-        messageAr: 'الكود شغال للطلبات من ' + minSubtotal + ' ج.م وفوق',
-      };
+      var minMsg = 'الكود شغال للطلبات من ' + minSubtotal + ' ج.م وفوق';
+      return { valid: false, discountAmount: 0, message: minMsg, messageAr: minMsg };
     }
+
+    var safeSubtotal = Math.max(0, Number(subtotal || 0));
+    var freeShipping = type === 'free_shipping' || type === 'freeship' || type === 'shipping';
+    var discountAmount = 0;
+    if (type === 'percent' || type === 'percentage' || type === '%') {
+      discountAmount = Math.round(safeSubtotal * (Math.max(0, Math.min(100, value)) / 100));
+    } else if (type === 'fixed' || type === 'amount' || type === 'egp') {
+      discountAmount = Math.min(Math.round(Math.max(0, value)), safeSubtotal);
+    }
+
+    var successMsg = freeShipping
+      ? 'تم تطبيق ' + rowCode + ' — شحن مجاني!'
+      : 'تم تطبيق ' + rowCode + ' — خصم ' + discountAmount + ' ج.م';
 
     return {
       valid: true,
@@ -125,11 +142,21 @@ function validatePromoCode(ss, codeInput, subtotal) {
       code: rowCode,
       type: type,
       value: value,
+      discountAmount: discountAmount,
+      freeShipping: freeShipping,
       minSubtotal: minSubtotal,
+      phone: String(phoneInput || '').trim(),
+      message: successMsg,
+      messageAr: successMsg,
     };
   }
 
-  return { valid: false, messageAr: 'الكود ده مش شغال أو انتهت صلاحيته' };
+  return {
+    valid: false,
+    discountAmount: 0,
+    message: 'الكود ده مش شغال أو انتهت صلاحيته',
+    messageAr: 'الكود ده مش شغال أو انتهت صلاحيته',
+  };
 }
 
 function doGet(e) {
@@ -137,6 +164,12 @@ function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'getInventory';
   if (action === 'getInventory') {
     return jsonOutput({ ok: true, stock: readStockMatrixFromSheet(ss) });
+  }
+  if (action === 'validatePromo') {
+    var code = (e && e.parameter && e.parameter.code) || '';
+    var subtotal = Number((e && e.parameter && e.parameter.subtotal) || 0);
+    var phone = (e && e.parameter && e.parameter.phone) || '';
+    return jsonOutput(validatePromoCode(ss, code, subtotal, phone));
   }
   return jsonOutput({ ok: true, status: 'Farida Store Apps Script online' });
 }
@@ -151,7 +184,7 @@ function doPost(e) {
   }
 
   if (action === 'validatePromo') {
-    return jsonOutput(validatePromoCode(ss, data.code, Number(data.subtotal || 0)));
+    return jsonOutput(validatePromoCode(ss, data.code, Number(data.subtotal || 0), data.phone || ''));
   }
 
   if (action === 'subscribeNewsletter') {

@@ -11,6 +11,9 @@ export interface AppliedPromo {
   type: PromoType;
   value: number;
   minSubtotal?: number;
+  serverDiscountAmount?: number;
+  lockedSubtotal?: number;
+  message?: string;
   labelAr?: string;
   labelEn?: string;
   source: 'sheet' | 'local';
@@ -106,7 +109,7 @@ export const PRODUCT_META = {
   productShortTitleAr: 'سوت Cropped Zip × Fold Over',
   productShortTitleEn: 'Cropped Zip Hoodie × Fold-Over Set',
   skuPrefix: 'FRD-SCH07',
-  unitPrice: 1420,
+  unitPrice: 1419,
   compareAtPrice: 1850,
   flatShippingFee: 80,
 } as const;
@@ -413,6 +416,29 @@ export function computePromoBenefit(
   const minRequired = typeof promo.minSubtotal === 'number' && promo.minSubtotal > 0 ? promo.minSubtotal : 0;
   if (subtotal < minRequired) {
     return { active: false, discountAmount: 0, freeShipping: false };
+  }
+
+  // If the Google Apps Script GET validatePromo returned an authoritative discountAmount
+  // for this exact subtotal, honor it directly to the exact pound.
+  if (
+    typeof promo.serverDiscountAmount === 'number' &&
+    Number.isFinite(promo.serverDiscountAmount) &&
+    promo.serverDiscountAmount >= 0 &&
+    (promo.lockedSubtotal === undefined || promo.lockedSubtotal === subtotal)
+  ) {
+    if (promo.type === 'free_shipping') {
+      return {
+        active: true,
+        discountAmount: Math.min(Math.round(promo.serverDiscountAmount), subtotal),
+        freeShipping: true,
+      };
+    }
+    const exactDiscount = Math.min(Math.round(promo.serverDiscountAmount), subtotal);
+    return {
+      active: exactDiscount > 0,
+      discountAmount: exactDiscount,
+      freeShipping: false,
+    };
   }
 
   if (promo.type === 'percent') {

@@ -175,6 +175,8 @@ export function CheckoutModal({
           address,
           notes,
           promoCode: appliedPromo?.code ?? '',
+          discountCode: totals.discountCode ?? '',
+          discountAmount: totals.discountAmount,
           language: lang,
         }),
       });
@@ -645,6 +647,7 @@ export function CheckoutModal({
                       lang={lang}
                       subtotal={totals.subtotal}
                       itemsCount={totals.itemsCount}
+                      phone={phone}
                       appliedPromo={appliedPromo}
                       onApplyPromo={onApplyPromo}
                       compact

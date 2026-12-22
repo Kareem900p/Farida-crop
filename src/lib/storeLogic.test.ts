@@ -26,7 +26,7 @@ test('warehouse مخزن07 initial stock totals and updated price/flat shipping 
   assert.equal(getColorTotalStock(INITIAL_STOCK_MATRIX, 'burgundy'), 37);
   assert.equal(getColorTotalStock(INITIAL_STOCK_MATRIX, 'grey'), 40);
   assert.equal(getTotalWarehouseStock(INITIAL_STOCK_MATRIX), 117);
-  assert.equal(PRODUCT_META.unitPrice, 1420);
+  assert.equal(PRODUCT_META.unitPrice, 1419);
   assert.equal(PRODUCT_META.flatShippingFee, 80);
   for (const gov of GOVERNORATES) {
     assert.equal(gov.shippingFee, 80);
@@ -47,11 +47,11 @@ test('cart addition clamps to available variant stock and removes zero-qty items
   assert.equal(cart.length, 0);
 });
 
-test('pricing uses 1420 unit price, flat 80 EGP shipping, and sheet/local promo rules', () => {
+test('pricing uses 1419 unit price, flat 80 EGP shipping, and sheet/local promo rules', () => {
   const singleCairo = calculateOrderTotals([{ colorId: 'black', size: 'M', quantity: 1 }], 'cairo');
-  assert.equal(singleCairo.subtotal, 1420);
+  assert.equal(singleCairo.subtotal, 1419);
   assert.equal(singleCairo.shippingFee, 80);
-  assert.equal(singleCairo.total, 1500);
+  assert.equal(singleCairo.total, 1499);
   assert.equal(singleCairo.freeShippingApplied, false);
 
   // Two sets in Aswan still use flat 80 EGP shipping (no auto free-shipping threshold)
@@ -62,12 +62,12 @@ test('pricing uses 1420 unit price, flat 80 EGP shipping, and sheet/local promo 
     ],
     'aswan'
   );
-  assert.equal(pairAswan.subtotal, 2840);
+  assert.equal(pairAswan.subtotal, 2838);
   assert.equal(pairAswan.shippingFee, 80);
   assert.equal(pairAswan.freeShippingApplied, false);
-  assert.equal(pairAswan.total, 2920);
+  assert.equal(pairAswan.total, 2918);
 
-  // Local fallback promo FARIDA10 gives 10% discount
+  // Local fallback promo FARIDA10 gives 10% discount (Math.round(141.9) = 142)
   const promo10 = calculateOrderTotals(
     [{ colorId: 'grey', size: 'L', quantity: 1 }],
     'giza',
@@ -76,7 +76,7 @@ test('pricing uses 1420 unit price, flat 80 EGP shipping, and sheet/local promo 
   assert.equal(promo10.discountCode, 'FARIDA10');
   assert.equal(promo10.discountAmount, 142);
   assert.equal(promo10.shippingFee, 80);
-  assert.equal(promo10.total, 1358);
+  assert.equal(promo10.total, 1357);
 
   // FREESHIP promo waives the flat 80 EGP shipping fee
   const promoFree = calculateOrderTotals(
@@ -87,7 +87,7 @@ test('pricing uses 1420 unit price, flat 80 EGP shipping, and sheet/local promo 
   assert.equal(promoFree.discountCode, 'FREESHIP');
   assert.equal(promoFree.shippingFee, 0);
   assert.equal(promoFree.freeShippingApplied, true);
-  assert.equal(promoFree.total, 1420);
+  assert.equal(promoFree.total, 1419);
 
   // Google Sheet dynamic promo with minSubtotal enforced
   const sheetPromo: AppliedPromo = {
@@ -104,7 +104,7 @@ test('pricing uses 1420 unit price, flat 80 EGP shipping, and sheet/local promo 
   );
   assert.equal(underMin.discountCode, null);
   assert.equal(underMin.discountAmount, 0);
-  assert.equal(underMin.total, 1500);
+  assert.equal(underMin.total, 1499);
 
   const overMin = calculateOrderTotals(
     [{ colorId: 'black', size: 'M', quantity: 2 }],
@@ -114,9 +114,9 @@ test('pricing uses 1420 unit price, flat 80 EGP shipping, and sheet/local promo 
   assert.equal(overMin.discountCode, 'CAMPUS200');
   assert.equal(overMin.discountAmount, 200);
   assert.equal(overMin.shippingFee, 80);
-  assert.equal(overMin.total, 2720);
+  assert.equal(overMin.total, 2718);
 
-  assert.equal(resolveLocalPromo('UNKNOWN99', 1420).valid, false);
+  assert.equal(resolveLocalPromo('UNKNOWN99', 1419).valid, false);
 });
 
 test('Egyptian phone normalization and checkout form validation work for Arabic numerals and +20', () => {
@@ -221,5 +221,37 @@ test('reconcileCartWithStock clamps or removes cart lines when another customer 
   assert.equal(result.adjustedItems.length, 1);
   assert.equal(result.removedItems.length, 1);
   assert.equal(result.removedItems[0].colorId, 'black');
+});
+
+test('calculateOrderTotals honors exact serverDiscountAmount for matching lockedSubtotal and recalculates when cart changes', () => {
+  const sheetPromo: AppliedPromo = {
+    code: 'VIP175',
+    type: 'percent',
+    value: 10,
+    serverDiscountAmount: 175,
+    lockedSubtotal: 1419,
+    message: 'تم تطبيق VIP175 — خصم 175 ج.م',
+    source: 'sheet',
+  };
+
+  // Matching subtotal (1 piece = 1419): uses exact authoritative serverDiscountAmount (175)
+  const exactTotals = calculateOrderTotals(
+    [{ colorId: 'burgundy', size: 'M', quantity: 1 }],
+    'cairo',
+    sheetPromo
+  );
+  assert.equal(exactTotals.discountCode, 'VIP175');
+  assert.equal(exactTotals.discountAmount, 175);
+  assert.equal(exactTotals.shippingFee, 80);
+  assert.equal(exactTotals.total, 1419 - 175 + 80);
+
+  // Changed subtotal (2 pieces = 2838 != 1419): recalculates cleanly from type/value (10% = 284)
+  const recalcTotals = calculateOrderTotals(
+    [{ colorId: 'burgundy', size: 'M', quantity: 2 }],
+    'cairo',
+    sheetPromo
+  );
+  assert.equal(recalcTotals.discountAmount, 284);
+  assert.equal(recalcTotals.total, 2838 - 284 + 80);
 });
 

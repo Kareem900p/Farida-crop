@@ -1,4 +1,4 @@
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowUpRight, Ruler } from 'lucide-react';
 import {
   PRODUCT_COLORS,
   PRODUCT_META,
@@ -20,13 +20,26 @@ interface ColorCollectionStripProps {
   onQuickAddColor: (colorId: ColorId) => void;
 }
 
+const COLOR_VIBES: Record<ColorId, { ar: string; en: string }> = {
+  burgundy: {
+    ar: 'لو عايزة الطقم هو اللي يتكلم.',
+    en: 'When you want the set to stand out.',
+  },
+  grey: {
+    ar: 'هادي و Cozy، ومع الكوتشي الأبيض تحفة.',
+    en: 'Soft & cozy — pairs with white sneakers.',
+  },
+  black: {
+    ar: 'المضمون، من الجامعة للخروجة.',
+    en: 'Easy classic, from class to outings.',
+  },
+};
+
 export function ColorCollectionStrip({
   lang,
   selectedColor,
-  selectedSize,
   stock,
   onSelectColor,
-  onQuickAddColor,
 }: ColorCollectionStripProps) {
   return (
     <section
@@ -51,6 +64,7 @@ export function ColorCollectionStrip({
           const secondaryImg = color.images[1] ?? color.images[0];
           const isCurrent = color.id === selectedColor;
           const totalColorUnits = getColorTotalStock(stock, color.id);
+          const vibe = COLOR_VIBES[color.id];
 
           return (
             <article
@@ -87,28 +101,28 @@ export function ColorCollectionStrip({
                   {lang === 'ar' ? 'خصم' : 'Sale'}
                 </span>
 
-                {/* Quick Add Hover Button */}
+                {/* Choose Size CTA (avoids accidentally adding default M) */}
                 <button
                   type="button"
                   disabled={totalColorUnits <= 0}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onQuickAddColor(color.id);
+                    onSelectColor(color.id);
                   }}
                   aria-label={
                     lang === 'ar'
-                      ? `ضيفي ${color.nameAr} مقاس ${selectedSize} للشنطة`
-                      : `Add ${color.nameEn} size ${selectedSize} to bag`
+                      ? `اختاري مقاسك في ${color.nameAr}`
+                      : `Choose size for ${color.nameEn}`
                   }
                   className="absolute bottom-[13px] end-[13px] h-9 sm:h-10 px-[13px] rounded-[13px] bg-canvas/95 hover:bg-accent text-ink hover:text-accent-ink shadow-md text-xs font-bold inline-flex items-center gap-[5px] opacity-95 lg:opacity-0 lg:group-hover:opacity-100 transition-all duration-200 cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{lang === 'ar' ? `ضيفيه (${selectedSize})` : `Add (${selectedSize})`}</span>
+                  <Ruler className="w-3.5 h-3.5" />
+                  <span>{lang === 'ar' ? 'اختاري مقاسك' : 'Pick size'}</span>
                 </button>
               </div>
 
               {/* Card Body */}
-              <div className="p-[13px] sm:p-[21px] flex items-center justify-between gap-[13px]">
+              <div className="p-[13px] sm:p-[21px] flex items-start justify-between gap-[13px]">
                 <div className="min-w-0">
                   <button
                     type="button"
@@ -124,7 +138,10 @@ export function ColorCollectionStrip({
                       {lang === 'ar' ? color.nameAr : color.nameEn}
                     </span>
                   </button>
-                  <div className="mt-[5px] flex flex-wrap items-baseline gap-x-[8px] gap-y-0.5 tabular-nums">
+                  <p className="mt-[4px] text-[12px] text-ink-muted leading-snug">
+                    {lang === 'ar' ? vibe.ar : vibe.en}
+                  </p>
+                  <div className="mt-[6px] flex flex-wrap items-baseline gap-x-[8px] gap-y-0.5 tabular-nums">
                     <span className="text-sm font-bold text-accent">
                       {formatEGP(PRODUCT_META.unitPrice, lang)}
                     </span>
@@ -140,7 +157,7 @@ export function ColorCollectionStrip({
                   aria-label={
                     lang === 'ar' ? `شوفي ${color.nameAr}` : `View ${color.nameEn}`
                   }
-                  className="w-9 h-9 rounded-full border border-line hover:border-accent hover:text-accent text-ink flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-full border border-line hover:border-accent hover:text-accent text-ink flex items-center justify-center shrink-0 transition-colors cursor-pointer mt-0.5"
                 >
                   <ArrowUpRight className="w-4 h-4" />
                 </button>

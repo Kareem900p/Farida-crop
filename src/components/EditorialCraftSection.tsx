@@ -91,9 +91,9 @@ export function EditorialCraftSection({
                   ? 'قطن 100% يستحمل لبس الجامعة اليومي'
                   : '100% cotton built for daily campus wear'}
               </h3>
-              <p className="mt-[8px] text-[15px] text-ink-muted leading-[1.618]">
+              <p className="mt-[8px] text-[15px] text-ink-muted leading-[1.68]">
                 {lang === 'ar'
-                  ? 'ناعم ودافي، Anti-Pilling ومش بيكش مع الغسيل. Cropped Zip Hoodie بسوستة كاملة، كابيشو برباط، وأساور ماسكة صح.'
+                  ? 'ناعم ودافي ومش بيوبّر. المدرج حر؟ افتحي السوستة. الشارع ساقع؟ اقفليها والبسي الكابيشو.'
                   : 'Warm, soft, no shrinking or pilling. Full zip, comfy hood, and ribbed cuffs that hold shape.'}
               </p>
             </div>
@@ -126,9 +126,9 @@ export function EditorialCraftSection({
                 ? 'Wide Leg بكمر Fold Over على مزاجك'
                 : 'Fold-Over Wide Leg, Your Way'}
             </h3>
-            <p className="mt-[8px] text-[15px] text-ink-muted leading-[1.618]">
+            <p className="mt-[8px] text-[15px] text-ink-muted leading-[1.68]">
               {lang === 'ar'
-                ? 'تلبسيه High-Waist أو تطويه للوك تاني خالص. واسع ومريح في المشي والمواصلات ومعاه جيوب تكفي حاجتك.'
+                ? 'تلبسيه High-Waist أو تتنيه للوك تاني خالص. واسع ومريح في المشي والمواصلات، ومعاه جيوب تكفي حاجتك.'
                 : 'Wear it high or folded down. Easy wide-leg fit made for long days, walking, and deep pockets.'}
             </p>
           </div>
@@ -146,23 +146,30 @@ export function EditorialCraftSection({
               ? 'من محاضرة 8 الصبح لـ Coffee Run بالليل… نفس الشياكة'
               : '8 AM lectures to late coffee runs. One easy set.'}
           </h3>
-          <p className="text-[15px] text-white/80 leading-[1.618] max-w-xl">
+          <p className="text-[15px] text-white/80 leading-[1.68] max-w-xl">
             {lang === 'ar'
-              ? '3 ألوان Trendy تليق على أي Sneakers. مقاسات من 45 لـ 85 كجم — افتحي وعايني الأوردر قدام المندوب الأول.'
+              ? '3 ألوان تليق على أي Sneakers. مقاسات من 45 لـ 85 كجم، وعايني الأوردر قدام المندوب قبل ما تدفعي.'
               : '3 colors that match every sneaker. Sizes 45–85 kg. Check it at your door before you pay.'}
           </p>
-          <div className="pt-[8px] flex flex-wrap items-center gap-[13px]">
+          <div className="pt-[8px] flex flex-wrap items-center gap-[10px]">
+            <button
+              type="button"
+              onClick={() => onSelectColorAndScroll('burgundy')}
+              className="px-[18px] py-[10px] text-[13px] font-bold bg-accent text-accent-ink border border-white/25 hover:bg-accent-hover rounded-[13px] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {lang === 'ar' ? burgundy.nameAr : burgundy.nameEn}
+            </button>
             <button
               type="button"
               onClick={() => onSelectColorAndScroll('grey')}
-              className="px-[21px] py-[10px] text-[13px] font-bold bg-white text-ink hover:bg-white/90 rounded-[13px] transition-colors cursor-pointer whitespace-nowrap"
+              className="px-[18px] py-[10px] text-[13px] font-bold bg-white text-ink hover:bg-white/90 rounded-[13px] transition-colors cursor-pointer whitespace-nowrap"
             >
               {lang === 'ar' ? grey.nameAr : grey.nameEn}
             </button>
             <button
               type="button"
               onClick={() => onSelectColorAndScroll('black')}
-              className="px-[21px] py-[10px] text-[13px] font-bold bg-accent text-accent-ink border border-white/25 hover:bg-accent-hover rounded-[13px] transition-colors cursor-pointer whitespace-nowrap"
+              className="px-[18px] py-[10px] text-[13px] font-bold bg-white/10 text-white border border-white/25 hover:bg-white/20 rounded-[13px] transition-colors cursor-pointer whitespace-nowrap"
             >
               {lang === 'ar' ? black.nameAr : black.nameEn}
             </button>
