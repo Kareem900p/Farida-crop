@@ -1,0 +1,317 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-accent: var(--theme-accent);
+  --color-accent-hover: var(--theme-accent-hover);
+  --color-accent-soft: var(--theme-accent-soft);
+  --color-accent-muted: var(--theme-accent-muted);
+  --color-accent-ink: var(--theme-accent-ink);
+  --color-accent-ring: var(--theme-accent-ring);
+  --color-canvas: var(--theme-canvas);
+  --color-canvas-tinted: var(--theme-canvas-tinted);
+  --color-surface: var(--theme-surface);
+  --color-surface-alt: var(--theme-surface-alt);
+  --color-line: var(--theme-border);
+  --color-ink: var(--theme-ink);
+  --color-ink-muted: var(--theme-ink-muted);
+  --color-banner: var(--theme-banner-bg);
+  --color-banner-kicker: var(--theme-banner-kicker);
+  --color-footer: var(--theme-footer-bg);
+}
+
+@layer base {
+  /* Default Theme: Burgundy (نبيتي / برجندي) */
+  :root,
+  html[data-theme="burgundy"] {
+    --theme-accent: #450011;
+    --theme-accent-hover: #5e081d;
+    --theme-accent-soft: #f6ecef;
+    --theme-accent-muted: #7b3b49;
+    --theme-accent-ink: #ffffff;
+    --theme-accent-ring: rgba(69, 0, 17, 0.24);
+    --theme-canvas: #ffffff;
+    --theme-canvas-tinted: #fbf7f8;
+    --theme-surface: #f7f2f4;
+    --theme-surface-alt: #efe8ea;
+    --theme-border: #e5dce0;
+    --theme-ink: #170d10;
+    --theme-ink-muted: #5c4e52;
+    --theme-banner-bg: #1f060c;
+    --theme-banner-kicker: #f2ced6;
+    --theme-footer-bg: #140509;
+
+    /* Mathematical Golden Ratio (φ = 1.618034) Modular Scale: 5, 8, 13, 21, 34, 55, 89 */
+    --phi: 1.618034;
+    --space-phi-1: 5px;
+    --space-phi-2: 8px;
+    --space-phi-3: 13px;
+    --space-phi-4: 21px;
+    --space-phi-5: 34px;
+    --space-phi-6: 55px;
+    --space-phi-7: 89px;
+
+    /* Nested Golden Curvature: outer 21px = inner 13px + 8px padding; 13px = 8px + 5px */
+    --radius-phi-outer: 21px;
+    --radius-phi-inner: 13px;
+    --radius-phi-micro: 8px;
+
+    /* Golden Modular Type Scale: 16px × 1.618 ≈ 26px ; 26px × 1.618 ≈ 42px */
+    --text-micro: 0.75rem;      /* 12px */
+    --text-label: 0.8125rem;    /* 13px = 8 * φ */
+    --text-body: 1rem;          /* 16px base */
+    --text-h3: clamp(1.1875rem, 1.1rem + 0.3vw, 1.3125rem); /* 19px -> 21px (13 * φ) */
+    --text-h2: clamp(1.625rem, 1.35rem + 0.9vw, 2.125rem);  /* 26px (16 * φ) -> 34px (21 * φ) */
+    --text-h1: clamp(1.8125rem, 1.45rem + 1.4vw, 2.625rem); /* 29px -> 42px (26 * φ) */
+
+    --leading-body: 1.618;
+    --leading-heading-ar: 1.38;
+    --leading-heading-en: 1.08;
+    --ease-farida: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Dynamic Theme: Heather Grey (رمادي شانيه) */
+  html[data-theme="grey"] {
+    --theme-accent: #3d4450;
+    --theme-accent-hover: #2c313a;
+    --theme-accent-soft: #eaedf1;
+    --theme-accent-muted: #5f6775;
+    --theme-accent-ink: #ffffff;
+    --theme-accent-ring: rgba(61, 68, 80, 0.26);
+    --theme-canvas: #f8f9fa;
+    --theme-canvas-tinted: #f1f3f5;
+    --theme-surface: #ebedf0;
+    --theme-surface-alt: #e1e4e8;
+    --theme-border: #d5dae0;
+    --theme-ink: #14171c;
+    --theme-ink-muted: #525b68;
+    --theme-banner-bg: #252b34;
+    --theme-banner-kicker: #d4dce6;
+    --theme-footer-bg: #171b21;
+  }
+
+  /* Dynamic Theme: Obsidian Black (أسود) */
+  html[data-theme="black"] {
+    --theme-accent: #111113;
+    --theme-accent-hover: #27272a;
+    --theme-accent-soft: #efefef;
+    --theme-accent-muted: #52525b;
+    --theme-accent-ink: #ffffff;
+    --theme-accent-ring: rgba(17, 17, 19, 0.24);
+    --theme-canvas: #fafafa;
+    --theme-canvas-tinted: #f4f4f5;
+    --theme-surface: #f2f2f3;
+    --theme-surface-alt: #e7e7ea;
+    --theme-border: #dcdce0;
+    --theme-ink: #0a0a0b;
+    --theme-ink-muted: #52525b;
+    --theme-banner-bg: #09090b;
+    --theme-banner-kicker: #e4e4e7;
+    --theme-footer-bg: #09090b;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    background-color: var(--theme-canvas);
+    color: var(--theme-ink);
+  }
+
+  section[id],
+  div[id="policies"] {
+    scroll-margin-top: 132px;
+  }
+
+  [dir="rtl"] body {
+    font-family: "Alexandria", "Plus Jakarta Sans", sans-serif;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    overflow-x: clip;
+    background-color: var(--theme-canvas);
+    color: var(--theme-ink);
+  }
+
+  [dir="ltr"] body {
+    font-family: "Plus Jakarta Sans", "Alexandria", sans-serif;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    overflow-x: clip;
+    background-color: var(--theme-canvas);
+    color: var(--theme-ink);
+  }
+
+  /* Silky coordinated multi-property transition across all UI elements on color change */
+  html.theme-transitioning,
+  html.theme-transitioning *,
+  html.theme-transitioning *::before,
+  html.theme-transitioning *::after {
+    transition-property: background-color, border-color, color, fill, stroke, box-shadow, outline-color !important;
+    transition-duration: 480ms !important;
+    transition-timing-function: var(--ease-farida) !important;
+  }
+}
+
+.font-display-en {
+  font-family: "Barlow Condensed", "Alexandria", sans-serif;
+}
+
+.font-display-ar {
+  font-family: "Alexandria", "Plus Jakarta Sans", sans-serif;
+}
+
+/* Proportional Golden Ratio Typography Helper Classes */
+.type-h1-ar {
+  font-size: var(--text-h1);
+  line-height: var(--leading-heading-ar);
+  letter-spacing: -0.02em;
+}
+
+.type-h1-en {
+  font-size: clamp(2.125rem, 1.7rem + 1.8vw, 2.75rem);
+  line-height: var(--leading-heading-en);
+  letter-spacing: 0.01em;
+}
+
+.type-h2 {
+  font-size: var(--text-h2);
+  line-height: 1.26;
+  letter-spacing: -0.018em;
+}
+
+.type-h3 {
+  font-size: var(--text-h3);
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+}
+
+/* Seamless Marquee Ticker */
+@keyframes farida-marquee-ltr {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes farida-marquee-rtl {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(50%, 0, 0);
+  }
+}
+
+.animate-marquee-ltr {
+  display: flex;
+  width: max-content;
+  animation: farida-marquee-ltr 34s linear infinite;
+}
+
+.animate-marquee-rtl {
+  display: flex;
+  width: max-content;
+  animation: farida-marquee-rtl 34s linear infinite;
+}
+
+.marquee-wrapper:hover .animate-marquee-ltr,
+.marquee-wrapper:hover .animate-marquee-rtl {
+  animation-play-state: paused;
+}
+
+/* Drawer & Modal Animations (compositor-only) */
+@keyframes slide-in-from-right {
+  from {
+    opacity: 0.92;
+    transform: translate3d(32px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slide-in-from-left {
+  from {
+    opacity: 0.92;
+    transform: translate3d(-32px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0.96;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0.92;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-modal-pop {
+  animation: modal-pop 240ms var(--ease-farida) forwards;
+}
+
+.animate-fade-in {
+  animation: fade-in 200ms ease-out forwards;
+}
+
+/* Slide from the end edge of the active writing direction */
+.animate-drawer-rtl {
+  animation: slide-in-from-left 260ms var(--ease-farida) forwards;
+}
+
+.animate-drawer-ltr {
+  animation: slide-in-from-right 260ms var(--ease-farida) forwards;
+}
+
+/* Slide from the start edge for mobile navigation menu */
+.animate-menu-rtl {
+  animation: slide-in-from-right 260ms var(--ease-farida) forwards;
+}
+
+.animate-menu-ltr {
+  animation: slide-in-from-left 260ms var(--ease-farida) forwards;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-ltr,
+  .animate-marquee-rtl,
+  .animate-modal-pop,
+  .animate-drawer-rtl,
+  .animate-drawer-ltr,
+  .animate-menu-rtl,
+  .animate-menu-ltr,
+  .animate-fade-in {
+    animation: none !important;
+  }
+  html.theme-transitioning,
+  html.theme-transitioning * {
+    transition: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}

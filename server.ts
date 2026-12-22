@@ -1,0 +1,883 @@
+import 'dotenv/config';
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  GOVERNORATES,
+  INITIAL_STOCK_MATRIX,
+  PRODUCT_META,
+  calculateOrderTotals,
+  cloneStockMatrix,
+  computePromoBenefit,
+  deductStockForItems,
+  getColorOption,
+  getSku,
+  normalizeEgyptianPhone,
+  normalizePromoCode,
+  parseSheetInventoryPayload,
+  resolveLocalPromo,
+  validateCheckoutForm,
+  type AppliedPromo,
+  type CartItem,
+  type Language,
+  type PromoType,
+  type PromoValidationResult,
+  type StockMatrix,
+} from './src/lib/storeLogic.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const DATA_DIR = path.resolve(__dirname, 'data');
+const STOCK_FILE = path.join(DATA_DIR, 'stock.json');
+const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
+const NEWSLETTER_FILE = path.join(DATA_DIR, 'newsletter.json');
+
+interface StoredOrder {
+  orderId: string;
+  createdAt: string;
+  status: string;
+  seller: string;
+  warehouseCode: string;
+  productName: string;
+  customerName: string;
+  phone: string;
+  altPhone: string;
+  governorateId: string;
+  governorateNameAr: string;
+  governorateNameEn: string;
+  city: string;
+  address: string;
+  notes: string;
+  items: {
+    sku: string;
+    colorId: string;
+    colorNameAr: string;
+    colorSheetName: string;
+    size: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }[];
+  itemsSummaryAr: string;
+  totalPieces: number;
+  subtotal: number;
+  discountCode: string | null;
+  discountType: PromoType | null;
+  discountAmount: number;
+  promoSource: 'sheet' | 'local' | null;
+  shippingFee: number;
+  total: number;
+  paymentMethod: string;
+  language: Language;
+  sheetSynced: boolean;
+  sheetSyncStatus: string;
+}
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+function readStock(): StockMatrix {
+  ensureDataDir();
+  if (!fs.existsSync(STOCK_FILE)) {
+    const initial = cloneStockMatrix(INITIAL_STOCK_MATRIX);
+    fs.writeFileSync(STOCK_FILE, JSON.stringify(initial, null, 2), 'utf8');
+    return initial;
+  }
+  try {
+    const raw = fs.readFileSync(STOCK_FILE, 'utf8');
+    return JSON.parse(raw) as StockMatrix;
+  } catch {
+    return cloneStockMatrix(INITIAL_STOCK_MATRIX);
+  }
+}
+
+function writeStock(stock: StockMatrix): void {
+  ensureDataDir();
+  fs.writeFileSync(STOCK_FILE, JSON.stringify(stock, null, 2), 'utf8');
+}
+
+function readOrders(): StoredOrder[] {
+  ensureDataDir();
+  if (!fs.existsSync(ORDERS_FILE)) {
+    return [];
+  }
+  try {
+    return JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf8')) as StoredOrder[];
+  } catch {
+    return [];
+  }
+}
+
+function appendOrder(order: StoredOrder): void {
+  ensureDataDir();
+  const orders = readOrders();
+  orders.unshift(order);
+  fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf8');
+}
+
+function getWebhookUrl(): string {
+  return (process.env.GOOGLE_APPS_SCRIPT_URL ?? '').trim();
+}
+
+function stocksEqual(a: StockMatrix, b: StockMatrix): boolean {
+  return (
+    a.burgundy.S === b.burgundy.S &&
+    a.burgundy.M === b.burgundy.M &&
+    a.burgundy.L === b.burgundy.L &&
+    a.grey.S === b.grey.S &&
+    a.grey.M === b.grey.M &&
+    a.grey.L === b.grey.L &&
+    a.black.S === b.black.S &&
+    a.black.M === b.black.M &&
+    a.black.L === b.black.L
+  );
+}
+
+// ============================================================================
+// Multi-Customer Concurrency Control, Idempotency & Live SSE Broadcaster
+// ============================================================================
+let orderLockQueue: Promise<void> = Promise.resolve();
+
+async function withOrderLock<T>(task: () => Promise<T>): Promise<T> {
+  let release!: () => void;
+  const nextGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const previousGate = orderLockQueue;
+  orderLockQueue = previousGate.then(() => nextGate);
+  await previousGate;
+  try {
+    return await task();
+  } finally {
+    release();
+  }
+}
+
+const idempotentOrderCache = new Map<
+  string,
+  { timestamp: number; order: StoredOrder; stock: StockMatrix }
+>();
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+
+function getCachedIdempotentOrder(key: string) {
+  if (!key) return null;
+  const entry = idempotentOrderCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > IDEMPOTENCY_TTL_MS) {
+    idempotentOrderCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function saveIdempotentOrder(key: string, order: StoredOrder, stock: StockMatrix) {
+  if (!key) return;
+  idempotentOrderCache.set(key, { timestamp: Date.now(), order, stock });
+  if (idempotentOrderCache.size > 250) {
+    const cutoff = Date.now() - IDEMPOTENCY_TTL_MS;
+    for (const [k, v] of idempotentOrderCache.entries()) {
+      if (v.timestamp < cutoff) idempotentOrderCache.delete(k);
+    }
+  }
+}
+
+let inventoryVersion = 1;
+const sseClients = new Set<express.Response>();
+
+function broadcastInventoryUpdate(stock: StockMatrix, reason: 'order' | 'sheet_sync'): void {
+  const payload = JSON.stringify({
+    version: inventoryVersion,
+    stock,
+    reason,
+    updatedAt: new Date().toISOString(),
+  });
+  for (const client of sseClients) {
+    try {
+      client.write(`event: inventory\ndata: ${payload}\n\n`);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+// Coalesced Sheet Inventory Sync (so simultaneous visitors trigger only 1 Sheet read)
+const SHEET_SYNC_TTL_MS = 10_000;
+let lastSheetSyncAt = 0;
+let lastSheetSyncSuccess = false;
+let inFlightSheetSync: Promise<{
+  stock: StockMatrix;
+  syncedFromSheet: boolean;
+}> | null = null;
+
+async function syncInventoryFromSheet(force = false): Promise<{
+  stock: StockMatrix;
+  syncedFromSheet: boolean;
+}> {
+  const webhookUrl = getWebhookUrl();
+  if (!webhookUrl) {
+    return { stock: readStock(), syncedFromSheet: false };
+  }
+
+  const now = Date.now();
+  if (!force && lastSheetSyncSuccess && now - lastSheetSyncAt < SHEET_SYNC_TTL_MS) {
+    return { stock: readStock(), syncedFromSheet: true };
+  }
+
+  if (inFlightSheetSync) {
+    return inFlightSheetSync;
+  }
+
+  inFlightSheetSync = (async () => {
+    try {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        body: JSON.stringify({
+          action: 'getInventory',
+          warehouseCode: PRODUCT_META.warehouseCode,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!response.ok) {
+        return { stock: readStock(), syncedFromSheet: false };
+      }
+
+      const data = await response.json();
+      const parsed = parseSheetInventoryPayload(data);
+      if (!parsed) {
+        return { stock: readStock(), syncedFromSheet: false };
+      }
+
+      const previous = readStock();
+      lastSheetSyncAt = Date.now();
+      lastSheetSyncSuccess = true;
+
+      if (!stocksEqual(previous, parsed)) {
+        writeStock(parsed);
+        inventoryVersion += 1;
+        broadcastInventoryUpdate(parsed, 'sheet_sync');
+      }
+
+      return { stock: parsed, syncedFromSheet: true };
+    } catch {
+      return { stock: readStock(), syncedFromSheet: false };
+    } finally {
+      inFlightSheetSync = null;
+    }
+  })();
+
+  return inFlightSheetSync;
+}
+
+function parsePromoType(raw: unknown): PromoType | null {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (s === 'percent' || s === 'percentage' || s === '%') return 'percent';
+  if (s === 'fixed' || s === 'amount' || s === 'egp') return 'fixed';
+  if (s === 'free_shipping' || s === 'freeship' || s === 'shipping') return 'free_shipping';
+  return null;
+}
+
+/**
+ * Validates a promo code against Google Apps Script (PromoCodes sheet tab) when configured,
+ * otherwise falls back cleanly to built-in store promo codes.
+ */
+async function validatePromoAuthoritatively(
+  rawCode: string,
+  subtotal: number,
+  itemsCount: number
+): Promise<PromoValidationResult> {
+  const code = normalizePromoCode(rawCode);
+  if (!code) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      freeShipping: false,
+      messageAr: 'اكتبي الـ Promo Code الأول',
+      messageEn: 'Enter a promo code first',
+    };
+  }
+
+  const webhookUrl = getWebhookUrl();
+  if (!webhookUrl) {
+    return resolveLocalPromo(code, subtotal);
+  }
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        action: 'validatePromo',
+        code,
+        subtotal,
+        itemsCount,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!response.ok) {
+      return resolveLocalPromo(code, subtotal);
+    }
+
+    const data = (await response.json()) as {
+      valid?: boolean;
+      code?: string;
+      type?: string;
+      value?: number | string;
+      minSubtotal?: number | string;
+      labelAr?: string;
+      labelEn?: string;
+      messageAr?: string;
+      messageEn?: string;
+    };
+
+    if (!data || typeof data.valid !== 'boolean') {
+      return resolveLocalPromo(code, subtotal);
+    }
+
+    if (!data.valid) {
+      return {
+        valid: false,
+        discountAmount: 0,
+        freeShipping: false,
+        messageAr: data.messageAr || 'الكود ده مش شغال أو انتهت صلاحيته',
+        messageEn: data.messageEn || 'Code is invalid or expired',
+      };
+    }
+
+    const promoType = parsePromoType(data.type);
+    const value = Number(data.value ?? 0);
+    const minSubtotal = Number(data.minSubtotal ?? 0);
+
+    if (!promoType || !Number.isFinite(value) || value < 0) {
+      return {
+        valid: false,
+        discountAmount: 0,
+        freeShipping: false,
+        messageAr: 'إعداد الكود في الشيت غير مكتمل',
+        messageEn: 'Promo code setup is incomplete',
+      };
+    }
+
+    const promo: AppliedPromo = {
+      code: normalizePromoCode(data.code || code),
+      type: promoType,
+      value,
+      minSubtotal: Number.isFinite(minSubtotal) && minSubtotal > 0 ? minSubtotal : 0,
+      labelAr: typeof data.labelAr === 'string' ? data.labelAr : undefined,
+      labelEn: typeof data.labelEn === 'string' ? data.labelEn : undefined,
+      source: 'sheet',
+    };
+
+    if (promo.minSubtotal && subtotal > 0 && subtotal < promo.minSubtotal) {
+      return {
+        valid: false,
+        discountAmount: 0,
+        freeShipping: false,
+        messageAr: `الكود شغال للطلبات من ${Math.round(promo.minSubtotal)} ج.م وفوق`,
+        messageEn: `Valid on orders of LE ${Math.round(promo.minSubtotal)} or more`,
+      };
+    }
+
+    const benefit = computePromoBenefit(promo, subtotal);
+    return {
+      valid: benefit.active,
+      promo,
+      discountAmount: benefit.discountAmount,
+      freeShipping: benefit.freeShipping,
+      messageAr:
+        data.messageAr ||
+        (benefit.freeShipping
+          ? `فعّلنا ${promo.code} — شحن مجاني!`
+          : `فعّلنا ${promo.code} — وفّرتي ${benefit.discountAmount} ج.م`),
+      messageEn:
+        data.messageEn ||
+        (benefit.freeShipping
+          ? `${promo.code} applied — free delivery!`
+          : `${promo.code} applied — saved LE ${benefit.discountAmount}`),
+    };
+  } catch {
+    return resolveLocalPromo(code, subtotal);
+  }
+}
+
+interface AppsScriptOrderResult {
+  synced: boolean;
+  status: string;
+  outOfStock?: boolean;
+  errorMessage?: string;
+  sheetStock?: StockMatrix | null;
+}
+
+async function syncOrderToGoogleAppsScript(
+  order: StoredOrder,
+  idempotencyKey?: string
+): Promise<AppsScriptOrderResult> {
+  const webhookUrl = getWebhookUrl();
+  if (!webhookUrl) {
+    return { synced: false, status: 'local-only (GOOGLE_APPS_SCRIPT_URL not set)' };
+  }
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      redirect: 'follow',
+      body: JSON.stringify({
+        action: 'createOrder',
+        idempotencyKey: idempotencyKey || order.orderId,
+        ...order,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!response.ok) {
+      return { synced: false, status: `apps-script-http-${response.status}` };
+    }
+
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = (await response.json()) as Record<string, unknown>;
+    } catch {
+      return { synced: true, status: 'synced' };
+    }
+
+    const sheetStock = parseSheetInventoryPayload(data);
+    if (data && data.ok === false && data.errorCode === 'OUT_OF_STOCK') {
+      return {
+        synced: false,
+        status: 'sheet-out-of-stock',
+        outOfStock: true,
+        errorMessage: typeof data.message === 'string' ? data.message : undefined,
+        sheetStock,
+      };
+    }
+
+    return {
+      synced: true,
+      status: 'synced',
+      sheetStock,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'unknown-error';
+    return { synced: false, status: `sync-error: ${message}` };
+  }
+}
+
+async function syncNewsletterToGoogleAppsScript(email: string): Promise<boolean> {
+  const webhookUrl = getWebhookUrl();
+  if (!webhookUrl) return false;
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        action: 'subscribeNewsletter',
+        email,
+        createdAt: new Date().toISOString(),
+        seller: PRODUCT_META.seller,
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '1mb' }));
+
+  // Pull initial Sheet inventory on boot if configured
+  void syncInventoryFromSheet(true);
+
+  app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      seller: PRODUCT_META.seller,
+      warehouse: PRODUCT_META.warehouseCode,
+      sheetsConnected: Boolean(getWebhookUrl()),
+      inventoryVersion,
+    });
+  });
+
+  // Live Inventory Endpoint — pulls fresh stock from Google Sheet when connected
+  app.get('/api/inventory', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const force = req.query.refresh === '1';
+    const { stock, syncedFromSheet } = await syncInventoryFromSheet(force);
+    res.json({
+      productId: PRODUCT_META.id,
+      seller: PRODUCT_META.seller,
+      warehouseCode: PRODUCT_META.warehouseCode,
+      unitPrice: PRODUCT_META.unitPrice,
+      compareAtPrice: PRODUCT_META.compareAtPrice,
+      flatShippingFee: PRODUCT_META.flatShippingFee,
+      sheetsConnected: Boolean(getWebhookUrl()),
+      syncedFromSheet,
+      version: inventoryVersion,
+      stock,
+    });
+  });
+
+  // Real-time Server-Sent Events (SSE) stream for live multi-customer stock synchronization
+  app.get('/api/events', async (_req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const current = readStock();
+    const initialPayload = JSON.stringify({
+      version: inventoryVersion,
+      stock: current,
+      sheetsConnected: Boolean(getWebhookUrl()),
+      reason: 'connected',
+      updatedAt: new Date().toISOString(),
+    });
+    res.write(`event: inventory\ndata: ${initialPayload}\n\n`);
+
+    sseClients.add(res);
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(keepAlive);
+        sseClients.delete(res);
+      }
+    }, 25_000);
+
+    res.on('close', () => {
+      clearInterval(keepAlive);
+      sseClients.delete(res);
+    });
+  });
+
+  app.post('/api/promo/validate', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const code = normalizePromoCode(String(req.body?.code ?? ''));
+      const subtotal = Math.max(0, Number(req.body?.subtotal ?? 0));
+      const itemsCount = Math.max(0, Math.floor(Number(req.body?.itemsCount ?? 0)));
+      const lang: Language = req.body?.language === 'en' ? 'en' : 'ar';
+
+      if (!code || code.length > 40) {
+        res.status(400).json({
+          valid: false,
+          discountAmount: 0,
+          freeShipping: false,
+          message: lang === 'ar' ? 'اكتبي الـ Promo Code الأول' : 'Enter a valid promo code',
+        });
+        return;
+      }
+
+      const result = await validatePromoAuthoritatively(code, subtotal, itemsCount);
+      res.status(result.valid ? 200 : 404).json({
+        valid: result.valid,
+        promo: result.promo ?? null,
+        discountAmount: result.discountAmount,
+        freeShipping: result.freeShipping,
+        message: lang === 'ar' ? result.messageAr : result.messageEn,
+        messageAr: result.messageAr,
+        messageEn: result.messageEn,
+        source: result.promo?.source ?? 'local',
+      });
+    } catch {
+      res.status(500).json({
+        valid: false,
+        discountAmount: 0,
+        freeShipping: false,
+        message: 'تعذر التحقق من الكود دلوقتي، جربي تاني',
+      });
+    }
+  });
+
+  app.get('/api/orders/:orderId', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const orders = readOrders();
+    const found = orders.find((o) => o.orderId === req.params.orderId);
+    if (!found) {
+      res.status(404).json({ error: 'Order not found' });
+      return;
+    }
+    res.json({ order: found });
+  });
+
+  // Serialized, Atomic & Idempotent Order Checkout (prevents multi-customer overselling)
+  app.post('/api/orders', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const body = req.body as {
+        idempotencyKey?: string;
+        items?: CartItem[];
+        customerName?: string;
+        phone?: string;
+        altPhone?: string;
+        governorateId?: string;
+        city?: string;
+        address?: string;
+        notes?: string;
+        promoCode?: string;
+        language?: Language;
+      };
+
+      const lang: Language = body.language === 'en' ? 'en' : 'ar';
+      const idempotencyKey = String(body.idempotencyKey ?? '').trim().slice(0, 80);
+      const items = Array.isArray(body.items) ? body.items : [];
+
+      if (items.length === 0) {
+        res.status(400).json({
+          error: lang === 'ar' ? 'الشنطة فاضية — اختاري لون الأول' : 'Your bag is empty',
+        });
+        return;
+      }
+
+      const formErrors = validateCheckoutForm(
+        {
+          customerName: body.customerName ?? '',
+          phone: body.phone ?? '',
+          altPhone: body.altPhone ?? '',
+          governorateId: body.governorateId ?? '',
+          city: body.city ?? '',
+          address: body.address ?? '',
+          notes: body.notes ?? '',
+          promoCode: body.promoCode ?? '',
+        },
+        lang
+      );
+
+      if (Object.keys(formErrors).length > 0) {
+        res.status(400).json({
+          error:
+            lang === 'ar'
+              ? 'راجعي البيانات الحمرا وكمّليها صح'
+              : 'Check the highlighted fields',
+          fields: formErrors,
+        });
+        return;
+      }
+
+      const result = await withOrderLock(async () => {
+        // Idempotent retry check inside lock so concurrent double-taps return same receipt
+        const cached = getCachedIdempotentOrder(idempotencyKey);
+        if (cached) {
+          return {
+            status: 200 as const,
+            body: {
+              ok: true,
+              deduplicated: true,
+              order: cached.order,
+              stock: cached.stock,
+              version: inventoryVersion,
+            },
+          };
+        }
+
+        // If Sheet is connected, ensure we check latest Sheet inventory before accepting
+        if (getWebhookUrl()) {
+          await syncInventoryFromSheet(true);
+        }
+
+        const currentStock = readStock();
+        const deduction = deductStockForItems(currentStock, items);
+        if (!deduction.ok) {
+          return {
+            status: 409 as const,
+            body: {
+              error:
+                lang === 'ar'
+                  ? 'الكمية دي اتباعت لسه حالا! حدثنا الكمية المتاحة قدامك.'
+                  : 'Just sold out for that quantity — stock has been refreshed.',
+              stock: currentStock,
+              version: inventoryVersion,
+            },
+          };
+        }
+
+        const governorate =
+          GOVERNORATES.find((g) => g.id === body.governorateId) ?? GOVERNORATES[0];
+
+        const totalPieces = items.reduce((sum, i) => sum + i.quantity, 0);
+        const rawSubtotal = totalPieces * PRODUCT_META.unitPrice;
+        const requestedPromo = normalizePromoCode(body.promoCode);
+        let verifiedPromo: AppliedPromo | null = null;
+        if (requestedPromo) {
+          const check = await validatePromoAuthoritatively(
+            requestedPromo,
+            rawSubtotal,
+            totalPieces
+          );
+          if (check.valid && check.promo) {
+            verifiedPromo = check.promo;
+          }
+        }
+
+        const pricing = calculateOrderTotals(items, governorate.id, verifiedPromo);
+
+        const detailedItems = items.map((item) => {
+          const color = getColorOption(item.colorId);
+          return {
+            sku: getSku(item.colorId, item.size),
+            colorId: item.colorId,
+            colorNameAr: color.nameAr,
+            colorSheetName: color.sheetName,
+            size: item.size,
+            quantity: item.quantity,
+            unitPrice: PRODUCT_META.unitPrice,
+            lineTotal: item.quantity * PRODUCT_META.unitPrice,
+          };
+        });
+
+        const itemsSummaryAr = detailedItems
+          .map((i) => `${i.colorSheetName} - مقاس ${i.size} × ${i.quantity}`)
+          .join(' | ');
+
+        const randomCode = Math.floor(10000 + Math.random() * 89999);
+        const orderId = `FRD-${randomCode}`;
+
+        const newOrder: StoredOrder = {
+          orderId,
+          createdAt: new Date().toISOString(),
+          status: 'جديد - بانتظار التأكيد',
+          seller: PRODUCT_META.seller,
+          warehouseCode: PRODUCT_META.warehouseCode,
+          productName: PRODUCT_META.productTitleEn,
+          customerName: (body.customerName ?? '').trim(),
+          phone: normalizeEgyptianPhone(body.phone ?? ''),
+          altPhone: body.altPhone?.trim() ? normalizeEgyptianPhone(body.altPhone) : '',
+          governorateId: governorate.id,
+          governorateNameAr: governorate.nameAr,
+          governorateNameEn: governorate.nameEn,
+          city: (body.city ?? '').trim(),
+          address: (body.address ?? '').trim(),
+          notes: (body.notes ?? '').trim(),
+          items: detailedItems,
+          itemsSummaryAr,
+          totalPieces: pricing.itemsCount,
+          subtotal: pricing.subtotal,
+          discountCode: pricing.discountCode,
+          discountType: verifiedPromo?.type ?? null,
+          discountAmount: pricing.discountAmount,
+          promoSource: verifiedPromo?.source ?? null,
+          shippingFee: pricing.shippingFee,
+          total: pricing.total,
+          paymentMethod: 'الدفع عند الاستلام (COD)',
+          language: lang,
+          sheetSynced: false,
+          sheetSyncStatus: 'pending',
+        };
+
+        const syncResult = await syncOrderToGoogleAppsScript(newOrder, idempotencyKey);
+
+        // If Google Sheet rejected due to concurrent sale on the Sheet side, abort cleanly
+        if (syncResult.outOfStock) {
+          const authoritativeStock = syncResult.sheetStock ?? currentStock;
+          writeStock(authoritativeStock);
+          lastSheetSyncAt = Date.now();
+          inventoryVersion += 1;
+          broadcastInventoryUpdate(authoritativeStock, 'sheet_sync');
+          return {
+            status: 409 as const,
+            body: {
+              error:
+                lang === 'ar'
+                  ? 'عميل تاني سبق وطلب آخر قطعة — حدثنا المخزون قدامك.'
+                  : 'Another customer just grabbed the last piece — stock refreshed.',
+              stock: authoritativeStock,
+              version: inventoryVersion,
+            },
+          };
+        }
+
+        newOrder.sheetSynced = syncResult.synced;
+        newOrder.sheetSyncStatus = syncResult.status;
+
+        const finalStock = syncResult.sheetStock ?? deduction.nextStock;
+        writeStock(finalStock);
+        lastSheetSyncAt = Date.now();
+        appendOrder(newOrder);
+        saveIdempotentOrder(idempotencyKey, newOrder, finalStock);
+
+        inventoryVersion += 1;
+        broadcastInventoryUpdate(finalStock, 'order');
+
+        return {
+          status: 201 as const,
+          body: {
+            ok: true,
+            order: newOrder,
+            stock: finalStock,
+            version: inventoryVersion,
+          },
+        };
+      });
+
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error('Order creation failed:', err);
+      res.status(500).json({ error: 'Failed to create order' });
+    }
+  });
+
+  app.post('/api/newsletter', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Invalid email address' });
+      return;
+    }
+    ensureDataDir();
+    let list: string[] = [];
+    if (fs.existsSync(NEWSLETTER_FILE)) {
+      try {
+        list = JSON.parse(fs.readFileSync(NEWSLETTER_FILE, 'utf8')) as string[];
+      } catch {
+        list = [];
+      }
+    }
+    if (!list.includes(email)) {
+      list.push(email);
+      fs.writeFileSync(NEWSLETTER_FILE, JSON.stringify(list, null, 2), 'utf8');
+    }
+    const sheetSynced = await syncNewsletterToGoogleAppsScript(email);
+    res.json({ ok: true, email, sheetSynced });
+  });
+
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT ?? 3000);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Farida Store server listening on http://0.0.0.0:${port}`);
+  });
+}
+
+startServer();
