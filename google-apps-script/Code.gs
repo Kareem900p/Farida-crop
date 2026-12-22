@@ -32,10 +32,25 @@ function getOrCreateSheet(ss, name, headers) {
 }
 
 function normalizeColorKey(raw) {
-  var s = String(raw || '').trim().toLowerCase();
-  if (s === 'burgundy' || s === 'برجندي' || s === 'برجاندي' || s === 'نبيتي') return 'burgundy';
-  if (s === 'grey' || s === 'gray' || s === 'رمادي شانيه' || s === 'هيذر جراي') return 'grey';
-  if (s === 'black' || s === 'اسود' || s === 'أسود' || s === 'بلاك') return 'black';
+  var s = String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (s === 'burgundy' || s === 'برجندي' || s === 'برجاندي' || s === 'نبيتي' || s === 'brg') {
+    return 'burgundy';
+  }
+  if (
+    s === 'grey' ||
+    s === 'gray' ||
+    s === 'heather grey' ||
+    s === 'heather gray' ||
+    s === 'رمادي شانيه' ||
+    s === 'هيذر جراي' ||
+    s === 'رمادي' ||
+    s === 'gry'
+  ) {
+    return 'grey';
+  }
+  if (s === 'black' || s === 'اسود' || s === 'أسود' || s === 'بلاك' || s === 'blk') {
+    return 'black';
+  }
   return null;
 }
 
@@ -190,7 +205,17 @@ function doPost(e) {
   if (action === 'subscribeNewsletter') {
     var email = String(data.email || '').trim().toLowerCase();
     var nSheet = getOrCreateSheet(ss, NEWSLETTER_SHEET, ['Email', 'CreatedAt', 'Seller']);
-    nSheet.appendRow([email, data.createdAt || new Date().toISOString(), data.seller || 'فريدة ستور']);
+    if (email && nSheet.getLastRow() >= 2) {
+      var existingEmails = nSheet.getRange(2, 1, nSheet.getLastRow() - 1, 1).getValues();
+      for (var eIdx = 0; eIdx < existingEmails.length; eIdx++) {
+        if (String(existingEmails[eIdx][0] || '').trim().toLowerCase() === email) {
+          return jsonOutput({ ok: true, email: email, deduplicated: true });
+        }
+      }
+    }
+    if (email) {
+      nSheet.appendRow([email, data.createdAt || new Date().toISOString(), data.seller || 'فريدة ستور']);
+    }
     return jsonOutput({ ok: true, email: email });
   }
 
@@ -260,9 +285,10 @@ function doPost(e) {
       }
     }
 
-    // Increment promo usage counter if applied
-    if (data.discountCode) {
-      var pCheck = validatePromoCode(ss, data.discountCode, Number(data.subtotal || 0));
+    // Increment promo usage counter if applied (supports discountCode or promoCode + phone)
+    var appliedCode = String(data.discountCode || data.promoCode || '').trim().toUpperCase();
+    if (appliedCode) {
+      var pCheck = validatePromoCode(ss, appliedCode, Number(data.subtotal || 0), data.phone || '');
       if (pCheck.valid && pCheck.rowIndex) {
         ss.getSheetByName(PROMO_SHEET).getRange(pCheck.rowIndex, 8).setValue(pCheck.usedCount + 1);
       }
@@ -282,8 +308,8 @@ function doPost(e) {
       data.itemsSummaryAr,
       data.totalPieces,
       data.subtotal,
-      data.discountCode || '',
-      data.discountAmount || 0,
+      appliedCode,
+      Number(data.discountAmount || 0),
       data.shippingFee,
       data.total,
       data.paymentMethod,
